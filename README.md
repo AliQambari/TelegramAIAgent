@@ -135,6 +135,7 @@ Example:
 - `/ai <request>`: multi-agent orchestration with tool calling
 - `/fwd <request>`: fast channel-forwarding command path
 - `/ud <request>`: fast Google Drive command path
+- If you want to use Google Drive features (`/ud`), see `DRIVE_SETUP.md` first.
 
 ### Media and Utility
 
