@@ -202,3 +202,19 @@ test_upload.txt
 test_voice.ogg
 sticker.webp
 two.png
+
+# Google Drive temp folder
+gdrive_temp/
+
+# Local runtime data and secrets
+*.db
+*.sqlite
+*.sqlite3
+client_secrets.json
+credentials.json
+settings.yaml
+agent.zip
+
+# Local env variants (keep template tracked)
+.env.*
+!.env.example

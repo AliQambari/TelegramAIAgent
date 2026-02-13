@@ -1,0 +1,63 @@
+"""Message-domain tools."""
+
+from services.telegram.messaging_api import (
+    delete_message,
+    edit_message,
+    forward_message,
+    get_history,
+    get_message_context,
+    get_messages,
+    get_pinned_messages,
+    list_inline_buttons,
+    list_messages,
+    mute_chat,
+    pin_message,
+    press_inline_button,
+    reply_to_message,
+    search_messages,
+    send_message,
+    unmute_chat,
+    unpin_message,
+)
+
+TOOL_FUNCTIONS = {
+    "send_message": send_message,
+    "reply_to_message": reply_to_message,
+    "edit_message": edit_message,
+    "delete_message": delete_message,
+    "forward_message": forward_message,
+    "pin_message": pin_message,
+    "unpin_message": unpin_message,
+    "get_messages": get_messages,
+    "list_messages": list_messages,
+    "get_history": get_history,
+    "get_message_context": get_message_context,
+    "get_pinned_messages": get_pinned_messages,
+    "search_messages": search_messages,
+    "list_inline_buttons": list_inline_buttons,
+    "press_inline_button": press_inline_button,
+    "mute_chat": mute_chat,
+    "unmute_chat": unmute_chat,
+}
+
+__all__ = [
+    "send_message",
+    "reply_to_message",
+    "edit_message",
+    "delete_message",
+    "forward_message",
+    "pin_message",
+    "unpin_message",
+    "get_messages",
+    "list_messages",
+    "get_history",
+    "get_message_context",
+    "get_pinned_messages",
+    "search_messages",
+    "list_inline_buttons",
+    "press_inline_button",
+    "mute_chat",
+    "unmute_chat",
+    "TOOL_FUNCTIONS",
+]
+

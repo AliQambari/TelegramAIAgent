@@ -1,0 +1,40 @@
+"""OpenAI tool schemas for the profile domain."""
+
+from typing import Any, Dict, List
+
+PROFILE_TOOL_SCHEMAS: List[Dict[str, Any]] = [{'type': 'function',
+  'function': {'name': 'get_me',
+               'description': 'Get your info',
+               'parameters': {'type': 'object', 'properties': {}}}},
+ {'type': 'function',
+  'function': {'name': 'update_profile',
+               'description': 'Update profile',
+               'parameters': {'type': 'object',
+                              'properties': {'first_name': {'type': 'string'},
+                                             'last_name': {'type': 'string'},
+                                             'about': {'type': 'string',
+                                                       'description': 'Profile bio/about text'}}}}},
+ {'type': 'function',
+  'function': {'name': 'get_user_photos',
+               'description': 'Get user photos',
+               'parameters': {'type': 'object',
+                              'properties': {'user_id': {'type': ['integer', 'string']}},
+                              'required': ['user_id']}}},
+ {'type': 'function',
+  'function': {'name': 'get_user_status',
+               'description': 'Get user status',
+               'parameters': {'type': 'object',
+                              'properties': {'user_id': {'type': ['integer', 'string']}},
+                              'required': ['user_id']}}},
+ {'type': 'function',
+  'function': {'name': 'get_privacy_settings',
+               'description': 'Get privacy settings',
+               'parameters': {'type': 'object', 'properties': {}}}},
+ {'type': 'function',
+  'function': {'name': 'set_privacy_settings',
+               'description': 'Set privacy settings',
+               'parameters': {'type': 'object',
+                              'properties': {'key': {'type': 'string'}},
+                              'required': ['key']}}}]
+
+__all__ = ["PROFILE_TOOL_SCHEMAS"]

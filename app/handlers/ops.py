@@ -1,0 +1,15 @@
+"""Aggregate registration for operational handlers."""
+
+from app.runtime import AppRuntime
+
+from .drive_ops import register_drive_handlers
+from .forwarding import register_forwarding_handlers
+from .media_ops import register_media_handlers
+
+
+def register_ops_handlers(runtime: AppRuntime) -> None:
+    """Register all operational command families."""
+    register_forwarding_handlers(runtime)
+    register_drive_handlers(runtime)
+    register_media_handlers(runtime)
+

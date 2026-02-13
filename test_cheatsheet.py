@@ -1,0 +1,74 @@
+from app.cheatsheet import build_cheatsheet_text, build_help_text
+
+
+def test_cheatsheet_commands_contains_all_top_level_commands():
+    text = build_cheatsheet_text("commands")
+    expected_commands = [
+        "/openrouter <model>",
+        "/groq <model>",
+        "/mistral <model>",
+        "/whichmodel",
+        "/ai <request>",
+        "/fwd <request>",
+        "/ud <request>",
+        "/dl <url>",
+        "/dl audio <url>",
+        "/link",
+        "/stt [flags]",
+        "/tts [flags] [text]",
+        "/vision [prompt]",
+        "/describe [prompt]",
+        "/health",
+        "/ctx",
+        "/clearctx",
+        "/cheatsheet [topic]",
+        "/help",
+    ]
+    for command in expected_commands:
+        assert f"`{command}`" in text
+
+
+def test_cheatsheet_aliases_for_command_topics():
+    drive_text = build_cheatsheet_text("drive")
+    assert "Cheatsheet: Drive Commands" in drive_text
+
+    fwd_text = build_cheatsheet_text("forwarding")
+    assert "Cheatsheet: Forwarding Commands" in fwd_text
+
+    whisper_text = build_cheatsheet_text("whisper")
+    assert "Cheatsheet: Speech To Text (/stt)" in whisper_text
+
+    edge_tts_text = build_cheatsheet_text("edge-tts")
+    assert "Cheatsheet: Text To Speech (/tts)" in edge_tts_text
+
+
+def test_cheatsheet_unknown_topic():
+    text = build_cheatsheet_text("not-a-topic")
+    assert "Unknown cheatsheet topic" in text
+
+
+def test_help_text_contains_core_shortcuts():
+    text = build_help_text()
+    assert "/ai <request>" in text
+    assert "/fwd <request>" in text
+    assert "/ud <request>" in text
+    assert "/cheatsheet [topic]" in text
+
+
+def test_stt_cheatsheet_covers_whisper_google_mistral_models():
+    text = build_cheatsheet_text("stt")
+    assert "whisper-large-v3" in text
+    assert "voxtral-mini-latest" in text
+    assert "/stt -g" in text
+    assert "/stt -m" in text
+    for token in ("`fa`", "`en`", "`ar`", "`es`", "`fr`", "`de`", "`tr`", "`ru`"):
+        assert token in text
+
+
+def test_tts_cheatsheet_covers_groq_and_edge_models_and_voices():
+    text = build_cheatsheet_text("tts")
+    assert "canopylabs/orpheus-v1-english" in text
+    assert "fa-IR-FaridNeural" in text
+    assert "fa-IR-DilaraNeural" in text
+    assert "en-US-GuyNeural" in text
+    assert "en-US-AriaNeural" in text

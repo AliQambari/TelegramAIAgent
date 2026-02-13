@@ -1,0 +1,382 @@
+"""Cheatsheet and help text builders for bot commands."""
+
+from dataclasses import dataclass
+from typing import Dict, Iterable, Sequence, Tuple
+
+from core.router import AGENTS
+
+
+CommandItem = Tuple[str, str]
+
+
+COMMAND_INVENTORY: Tuple[CommandItem, ...] = (
+    ("/openrouter <model>", "switch active model provider to OpenRouter"),
+    ("/groq <model>", "switch active model provider to Groq"),
+    ("/mistral <model>", "switch active model provider to Mistral"),
+    ("/whichmodel", "show live model lists from providers"),
+    ("/ai <request>", "multi-agent execution with tool calling"),
+    ("/fwd <request>", "fast channel forwarding commands (also supports `.fwd`)"),
+    ("/ud <request>", "fast Google Drive commands (also supports `.ud`)"),
+    ("/dl <url>", "download media from supported links"),
+    ("/dl audio <url>", "download audio only"),
+    ("/link", "create a public link for replied media"),
+    ("/stt [flags]", "speech to text for replied voice"),
+    ("/tts [flags] [text]", "text to speech"),
+    ("/vision [prompt]", "analyze replied image"),
+    ("/describe [prompt]", "alias for /vision"),
+    ("/health", "runtime health report"),
+    ("/ctx", "show short-lived context snapshot"),
+    ("/clearctx", "clear short-lived context"),
+    ("/cheatsheet [topic]", "show focused command guide"),
+    ("/help", "show concise command help"),
+)
+
+
+@dataclass(frozen=True)
+class CheatSection:
+    title: str
+    lines: Tuple[str, ...]
+
+
+CHEATSHEET_SECTIONS: Dict[str, CheatSection] = {
+    "models": CheatSection(
+        title="Model Commands",
+        lines=(
+            "`/openrouter <model>`",
+            "`/groq <model>`",
+            "`/mistral <model>`",
+            "`/whichmodel`",
+            "Set one active model before `/ai` if none is set.",
+        ),
+    ),
+    "commands": CheatSection(
+        title="All Commands",
+        lines=tuple(),
+    ),
+    "ai": CheatSection(
+        title="AI Orchestration",
+        lines=(
+            "`/ai <request>`",
+            "`/ai agents=contacts,executor | send \\\"Hello\\\" to Ali and pin it`",
+            "If target is ambiguous, reply with `/ai 1`, `/ai @username`, or `/ai <chat_id>`.",
+            "Use this for cross-chat multi-step tasks and tool chaining.",
+        ),
+    ),
+    "diag": CheatSection(
+        title="Diagnostics Line",
+        lines=(
+            "Every `/ai` reply ends with `[diag]` metadata.",
+            "`sel=<instant|fallback|manual>` route selector",
+            "`route=<agents>` chosen agent set",
+            "`llm=<n>` number of LLM calls",
+            "`fn=<n>` number of tool calls",
+            "`loaded=<base/peak>` tools exposed count",
+            "`used=<tool1,tool2,...>` tools actually called",
+            "`rms=<ms>` route latency, `tms=<ms>` total turn latency",
+        ),
+    ),
+    "media": CheatSection(
+        title="Media Commands",
+        lines=(
+            "`/dl <url>`",
+            "`/dl audio <url>`",
+            "`/link` (reply to a media message)",
+            "`/stt` for STT (default: Groq Whisper)",
+            "`/tts` for TTS (Groq or Edge)",
+            "`/vision describe objects and text` (reply to image)",
+            "`/describe ...` is alias of `/vision`",
+            "Use `/cheatsheet stt` and `/cheatsheet tts` for full mode matrix.",
+        ),
+    ),
+    "stt": CheatSection(
+        title="Speech To Text (/stt)",
+        lines=(
+            "Reply to a voice/audio message and run `/stt ...`.",
+            "Mode selection:",
+            "`/stt` -> Groq Whisper (`whisper-large-v3`) [needs GROQ_API_KEY]",
+            "`/stt -g` -> Google SpeechRecognition [needs ffmpeg + SpeechRecognition]",
+            "`/stt -m` -> Mistral Voxtral (`voxtral-mini-latest`) [needs MISTRAL_API_KEY]",
+            "If both `-m` and `-g` are present, Mistral wins.",
+            "Language tokens accepted: `fa`, `en`, `ar`, `es`, `fr`, `de`, `tr`, `ru` (with or without leading `-`).",
+            "Language behavior by backend:",
+            "Whisper (`/stt`) currently ignores language flag in this handler.",
+            "Google (`-g`) uses mapped locale; default is `fa-IR` when omitted.",
+            "Mistral (`-m`) sends ISO language (`en`, `fa`, ...) when provided.",
+            "If provider input is too large, STT auto-chunks audio and stitches transcript parts.",
+            "`-txt` or `--txt` forces transcript delivery as `.txt` file.",
+            "Long successful transcripts are automatically sent as `.txt`.",
+            "Examples:",
+            "`/stt`",
+            "`/stt en`",
+            "`/stt -g en`",
+            "`/stt -g fa`",
+            "`/stt -m en`",
+            "`/stt -m fa`",
+            "`/stt -txt`",
+            "`/stt -m en -txt`",
+        ),
+    ),
+    "tts": CheatSection(
+        title="Text To Speech (/tts)",
+        lines=(
+            "Input source: reply to text OR inline text in command.",
+            "Backend selection:",
+            "`/tts ...` -> Groq TTS (`canopylabs/orpheus-v1-english`), English only",
+            "`/tts -edge ...` -> Edge TTS (supports Persian + English)",
+            "Voice flags: `-v male|m` or `-v female|f`.",
+            "Language flags: `-fa` or `-en` (otherwise auto-detected from text).",
+            "Groq voice mapping: male=`orion`, female/default=`autumn`.",
+            "Edge voice mapping:",
+            "FA male=`fa-IR-FaridNeural`, FA female/default=`fa-IR-DilaraNeural`.",
+            "EN male=`en-US-GuyNeural`, EN female/default=`en-US-AriaNeural`.",
+            "If Persian is requested without `-edge`, command returns an error.",
+            "Examples:",
+            "`/tts hello from groq`",
+            "`/tts -v male hello from groq`",
+            "`/tts -edge -en hello from edge`",
+            "`/tts -edge -fa سلام`",
+            "`/tts -edge -v male -fa سلام`",
+            "`/tts` (while replying to a text message)",
+        ),
+    ),
+    "fwd": CheatSection(
+        title="Forwarding Commands",
+        lines=(
+            "`/fwd list channels`",
+            "`/fwd add @channel at 08:00 with 5 messages`",
+            "`/fwd fetch one message from @channel with keyword discount`",
+            "`/fwd deactivate @channel`",
+            "`/fwd activate @channel`",
+            "`/fwd remove @channel`",
+            "Supports natural language and deterministic parsing first.",
+        ),
+    ),
+    "ud": CheatSection(
+        title="Drive Commands",
+        lines=(
+            "`/ud list folders`",
+            "`/ud list files in Photos`",
+            "`/ud upload this to Photos` (reply to media)",
+            "`/ud download report.pdf from Documents`",
+            "`/ud delete report.pdf from Documents`",
+            "`/ud delete folder Photos`",
+            "Supports natural language and deterministic parsing first.",
+        ),
+    ),
+    "documents": CheatSection(
+        title="Documents via /ai",
+        lines=(
+            "`/ai create chat digest for last 200 messages`",
+            "`/ai extract decisions from this chat (last 120)`",
+            "`/ai extract text from this replied pdf`",
+            "`/ai send digest file of this chat to @manager`",
+        ),
+    ),
+    "workflow": CheatSection(
+        title="Workflow via /ai",
+        lines=(
+            "`/ai do this step by step: resolve @ali, send hello, pin it`",
+            "`/ai preview workflow steps before execution`",
+            "Use for deterministic multi-step actions.",
+        ),
+    ),
+    "executor": CheatSection(
+        title="Cross-Chat Execution via /ai",
+        lines=(
+            "`/ai send message to Ali @PurplePuzzle and pin it`",
+            "`/ai go to Summarizer bot then send /start and bring reply here`",
+            "Best for bot interactions and chained actions across chats.",
+        ),
+    ),
+    "meeting": CheatSection(
+        title="Meeting via /ai",
+        lines=(
+            "`/ai extract action items from this chat (last 120)`",
+            "`/ai schedule action item 'send proposal' at 2026-02-12T09:30:00`",
+        ),
+    ),
+    "observability": CheatSection(
+        title="Observability",
+        lines=(
+            "`/health` for runtime diagnostics",
+            "`/ctx` to inspect short-lived context",
+            "`/clearctx` to reset short-lived context",
+            "`/ai run runtime health report`",
+            "`/ai show context snapshot for this chat`",
+        ),
+    ),
+    "context": CheatSection(
+        title="Context and Clarification",
+        lines=(
+            "Reply to a message before `/ai` to anchor message_id and content.",
+            "`/ctx` shows last_target_chat_id and last_message_id references.",
+            "When user says 'it/that/there', resolver uses last context snapshot.",
+            "Use `/clearctx` if you want a clean slate.",
+        ),
+    ),
+    "agents": CheatSection(
+        title="Available Agents",
+        lines=tuple(),
+    ),
+}
+
+
+CHEATSHEET_ALIASES: Dict[str, str] = {
+    "all": "commands",
+    "cmd": "commands",
+    "commands": "commands",
+    "command": "commands",
+    "model": "models",
+    "provider": "models",
+    "providers": "models",
+    "route": "diag",
+    "routing": "diag",
+    "diagnostic": "diag",
+    "diagnostics": "diag",
+    "health": "observability",
+    "obs": "observability",
+    "doc": "documents",
+    "docs": "documents",
+    "flow": "workflow",
+    "wf": "workflow",
+    "exec": "executor",
+    "xchat": "executor",
+    "drive": "ud",
+    "folder": "ud",
+    "folders": "ud",
+    "channel": "fwd",
+    "forward": "fwd",
+    "forwarding": "fwd",
+    "speech": "stt",
+    "speech-to-text": "stt",
+    "speech_to_text": "stt",
+    "whisper": "stt",
+    "voxtral": "stt",
+    "google-stt": "stt",
+    "google_stt": "stt",
+    "stt": "stt",
+    "text-to-speech": "tts",
+    "text_to_speech": "tts",
+    "edge": "tts",
+    "edge-tts": "tts",
+    "edge_tts": "tts",
+    "tts": "tts",
+    "vision": "media",
+    "link": "media",
+    "dl": "media",
+}
+
+
+TOPIC_ORDER: Tuple[str, ...] = (
+    "commands",
+    "models",
+    "ai",
+    "diag",
+    "media",
+    "stt",
+    "tts",
+    "fwd",
+    "ud",
+    "documents",
+    "workflow",
+    "executor",
+    "meeting",
+    "observability",
+    "context",
+    "agents",
+)
+
+
+def _normalize_topic(topic: str) -> str:
+    normalized = (topic or "").strip().lower()
+    return CHEATSHEET_ALIASES.get(normalized, normalized)
+
+
+def _command_lines(items: Iterable[CommandItem]) -> Tuple[str, ...]:
+    return tuple(f"`{cmd}` - {desc}" for cmd, desc in items)
+
+
+def _agent_lines() -> Tuple[str, ...]:
+    ordered = sorted(AGENTS.keys())
+    return tuple(f"`{name}`" for name in ordered)
+
+
+def _render_section(topic: str) -> str:
+    if topic == "commands":
+        lines = _command_lines(COMMAND_INVENTORY)
+        section = CHEATSHEET_SECTIONS[topic]
+    elif topic == "agents":
+        lines = _agent_lines()
+        section = CHEATSHEET_SECTIONS[topic]
+    else:
+        section = CHEATSHEET_SECTIONS[topic]
+        lines = section.lines
+
+    output = [f"Cheatsheet: {section.title}", ""]
+    output.extend(f"- {line}" for line in lines)
+    output.append("")
+    output.append("Tip: `/cheatsheet <topic>` for focused help")
+    return "\n".join(output)
+
+
+def build_cheatsheet_text(topic: str = "") -> str:
+    """Return cheatsheet text with topic-based coverage."""
+    normalized = _normalize_topic(topic)
+
+    if not normalized:
+        topics = ", ".join(TOPIC_ORDER)
+        top_commands = ", ".join(cmd for cmd, _ in COMMAND_INVENTORY[:9])
+        return (
+            "Telegram Agent Cheatsheet\n\n"
+            f"Topics: {topics}\n"
+            "Use: `/cheatsheet <topic>`\n\n"
+            "Start here:\n"
+            "- `/cheatsheet commands` for complete command inventory\n"
+            "- `/cheatsheet ai` for multi-agent usage patterns\n"
+            "- `/cheatsheet fwd` and `/cheatsheet ud` for fast deterministic command paths\n"
+            "- `/cheatsheet stt` for full Whisper/Google/Voxtral matrix\n"
+            "- `/cheatsheet tts` for full Groq/Edge voice matrix\n"
+            "- `/cheatsheet media` for /dl /vision /link overview\n"
+            "- `/cheatsheet diag` to read [diag] fields\n\n"
+            f"Quick command set: {top_commands}"
+        )
+
+    if normalized not in CHEATSHEET_SECTIONS:
+        known = ", ".join(TOPIC_ORDER)
+        return (
+            f"Unknown cheatsheet topic: {normalized}\n"
+            f"Try one of: {known}\n"
+            "Examples: `/cheatsheet commands`, `/cheatsheet fwd`, `/cheatsheet ud`"
+        )
+
+    return _render_section(normalized)
+
+
+def build_help_text() -> str:
+    """Return concise `/help` text."""
+    return (
+        "**AI Telegram Assistant**\n\n"
+        "**Core**\n"
+        "`/ai <request>` - multi-agent tool execution\n"
+        "`/fwd <request>` - fast forwarding commands\n"
+        "`/ud <request>` - fast Drive commands\n\n"
+        "**Models**\n"
+        "`/openrouter <model>`\n"
+        "`/groq <model>`\n"
+        "`/mistral <model>`\n"
+        "`/whichmodel`\n\n"
+        "**Media**\n"
+        "`/dl <url>` | `/dl audio <url>`\n"
+        "`/link` (reply to media)\n"
+        "`/stt` (reply to voice)\n"
+        "`/tts` (reply or text)\n"
+        "`/vision` or `/describe` (reply to image)\n"
+        "Deep guides: `/cheatsheet stt` and `/cheatsheet tts`\n\n"
+        "**Runtime**\n"
+        "`/health`, `/ctx`, `/clearctx`\n"
+        "`/cheatsheet [topic]` - full modular command guides\n\n"
+        "Best start: `/cheatsheet commands`"
+    )
+
+
+__all__ = ["build_cheatsheet_text", "build_help_text"]
