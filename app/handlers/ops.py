@@ -2,6 +2,7 @@
 
 from app.runtime import AppRuntime
 
+from .anonymous_ops import register_anonymous_handlers
 from .drive_ops import register_drive_handlers
 from .forwarding import register_forwarding_handlers
 from .media_ops import register_media_handlers
@@ -9,6 +10,7 @@ from .media_ops import register_media_handlers
 
 def register_ops_handlers(runtime: AppRuntime) -> None:
     """Register all operational command families."""
+    register_anonymous_handlers(runtime)
     register_forwarding_handlers(runtime)
     register_drive_handlers(runtime)
     register_media_handlers(runtime)

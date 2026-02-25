@@ -17,6 +17,12 @@ COMMAND_INVENTORY: Tuple[CommandItem, ...] = (
     ("/ai <request>", "multi-agent execution with tool calling"),
     ("/fwd <request>", "fast channel forwarding commands (also supports `.fwd`)"),
     ("/ud <request>", "fast Google Drive commands (also supports `.ud`)"),
+    ("/unreadchats [limit]", "list chats that currently have unread messages"),
+    ("/anon on <chat_id>", "mirror incoming messages from target chat into current chat"),
+    ("/anon off", "stop active anonymous relay for current chat"),
+    ("/fetch <chat_id> [limit]", "fetch unread messages from target chat with msg IDs"),
+    ("/send <chat_id> <text>", "send a direct message to target chat"),
+    ("/reply <chat_id> <msg_id> <text>", "reply to a specific target message ID"),
     ("/dl <url>", "download media from supported links"),
     ("/dl audio <url>", "download audio only"),
     ("/link", "create a public link for replied media"),
@@ -163,6 +169,18 @@ CHEATSHEET_SECTIONS: Dict[str, CheatSection] = {
             "Supports natural language and deterministic parsing first.",
         ),
     ),
+    "anon": CheatSection(
+        title="Anonymous Relay Commands",
+        lines=(
+            "`/unreadchats [limit]`",
+            "`/anon on <chat_id>`",
+            "`/anon off`",
+            "`/fetch <chat_id> [limit]` (unread only)",
+            "`/send <chat_id> <text>`",
+            "`/reply <chat_id> <msg_id> <text>`",
+            "Mirrored format: `[chat:<id> msg:<id> from:<user>] <text>`",
+        ),
+    ),
     "documents": CheatSection(
         title="Documents via /ai",
         lines=(
@@ -242,6 +260,11 @@ CHEATSHEET_ALIASES: Dict[str, str] = {
     "exec": "executor",
     "xchat": "executor",
     "drive": "ud",
+    "anon": "anon",
+    "anonymous": "anon",
+    "relay": "anon",
+    "inbox": "anon",
+    "unread": "anon",
     "folder": "ud",
     "folders": "ud",
     "channel": "fwd",
@@ -277,6 +300,7 @@ TOPIC_ORDER: Tuple[str, ...] = (
     "tts",
     "fwd",
     "ud",
+    "anon",
     "documents",
     "workflow",
     "executor",
@@ -334,6 +358,7 @@ def build_cheatsheet_text(topic: str = "") -> str:
             "- `/cheatsheet commands` for complete command inventory\n"
             "- `/cheatsheet ai` for multi-agent usage patterns\n"
             "- `/cheatsheet fwd` and `/cheatsheet ud` for fast deterministic command paths\n"
+            "- `/cheatsheet anon` for cross-chat unread relay and direct send/reply\n"
             "- `/cheatsheet stt` for full Whisper/Google/Voxtral matrix\n"
             "- `/cheatsheet tts` for full Groq/Edge voice matrix\n"
             "- `/cheatsheet media` for /dl /vision /link overview\n"
@@ -360,6 +385,9 @@ def build_help_text() -> str:
         "`/ai <request>` - multi-agent tool execution\n"
         "`/fwd <request>` - fast forwarding commands\n"
         "`/ud <request>` - fast Drive commands\n\n"
+        "**Relay**\n"
+        "`/unreadchats [limit]`, `/anon on <chat_id>`, `/anon off`\n"
+        "`/fetch <chat_id> [limit]`, `/send <chat_id> <text>`, `/reply <chat_id> <msg_id> <text>`\n\n"
         "**Models**\n"
         "`/openrouter <model>`\n"
         "`/groq <model>`\n"

@@ -11,6 +11,12 @@ def test_cheatsheet_commands_contains_all_top_level_commands():
         "/ai <request>",
         "/fwd <request>",
         "/ud <request>",
+        "/unreadchats [limit]",
+        "/anon on <chat_id>",
+        "/anon off",
+        "/fetch <chat_id> [limit]",
+        "/send <chat_id> <text>",
+        "/reply <chat_id> <msg_id> <text>",
         "/dl <url>",
         "/dl audio <url>",
         "/link",
@@ -41,6 +47,9 @@ def test_cheatsheet_aliases_for_command_topics():
     edge_tts_text = build_cheatsheet_text("edge-tts")
     assert "Cheatsheet: Text To Speech (/tts)" in edge_tts_text
 
+    anon_text = build_cheatsheet_text("anonymous")
+    assert "Cheatsheet: Anonymous Relay Commands" in anon_text
+
 
 def test_cheatsheet_unknown_topic():
     text = build_cheatsheet_text("not-a-topic")
@@ -52,6 +61,8 @@ def test_help_text_contains_core_shortcuts():
     assert "/ai <request>" in text
     assert "/fwd <request>" in text
     assert "/ud <request>" in text
+    assert "/anon on <chat_id>" in text
+    assert "/fetch <chat_id> [limit]" in text
     assert "/cheatsheet [topic]" in text
 
 
