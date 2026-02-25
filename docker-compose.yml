@@ -1,0 +1,18 @@
+services:
+  telegram-agent:
+    image: telegram-mcp:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    restart: unless-stopped
+    volumes:
+      - telegram_data:/data
+      # Optional: mount Google Drive auth files if you use /ud.
+      # - ./settings.yaml:/app/settings.yaml:ro
+      # - ./client_secrets.json:/app/client_secrets.json:ro
+      # - ./credentials.json:/app/credentials.json
+
+volumes:
+  telegram_data:

@@ -109,6 +109,32 @@ MISTRAL_API_KEY=...
 python main.py
 ```
 
+## Docker / Northflank (Repo Deploy)
+
+### Build and run locally
+
+```bash
+docker compose up --build -d
+docker compose logs -f
+```
+
+Notes:
+- `docker-compose.yml` mounts `/data` to keep sqlite state persistent.
+- Add env vars in `.env` (same keys as local runtime).
+
+### Deploy on Northflank from repository
+
+1. Push this repo to GitHub.
+2. In Northflank, create a `Combined Service` from your repository.
+3. Build with `Dockerfile` (`/Dockerfile`, context `/`).
+4. Add environment variables:
+   - `TELEGRAM_API_ID`
+   - `TELEGRAM_API_HASH`
+   - `TELEGRAM_SESSION_STRING`
+   - one provider key: `OPENROUTER_API_KEY` or `GROQ_API_KEY` or `MISTRAL_API_KEY`
+5. Add a persistent volume mounted at `/data`.
+6. Run with `1` instance.
+
 ## Model Commands
 
 Set the active model/provider:
