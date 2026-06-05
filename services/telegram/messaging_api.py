@@ -1659,16 +1659,22 @@ async def leave_chat(chat_id: Union[int, str]) -> str:
 @validate_id("chat_id")
 async def get_participants(chat_id: Union[int, str]) -> str:
     """
-    List all participants in a group or channel.
+    List participants in a group or channel, including usernames when available.
     Args:
         chat_id: The group or channel ID or username.
     """
     try:
         participants = await client.get_participants(chat_id)
-        lines = [
-            f"ID: {p.id}, Name: {getattr(p, 'first_name', '')} {getattr(p, 'last_name', '')}"
-            for p in participants
-        ]
+        lines = []
+        for p in participants:
+            first_name = getattr(p, "first_name", "") or ""
+            last_name = getattr(p, "last_name", "") or ""
+            name = f"{first_name} {last_name}".strip() or "(no name)"
+            username = getattr(p, "username", "") or ""
+            username_text = f"@{username}" if username else "(no username)"
+            phone = getattr(p, "phone", "") or ""
+            phone_text = f", Phone: {phone}" if phone else ""
+            lines.append(f"ID: {p.id}, Name: {name}, Username: {username_text}{phone_text}")
         return "\n".join(lines)
     except Exception as e:
         return log_and_format_error("get_participants", e, chat_id=chat_id)

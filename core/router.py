@@ -95,6 +95,7 @@ Tool selection:
 1. Moderation -> ban_user, unban_user, set_slow_mode
 2. Analytics -> get_chat_statistics
 3. Polls -> create_poll
+4. Members/participants/usernames/chatmembers -> get_participants
 
 Be concise.""",
     },
@@ -541,6 +542,14 @@ STANDARD_PATTERNS = {
     ],
     "groups": [
         "group",
+        "members",
+        "member list",
+        "chat members",
+        "chatmembers",
+        "participants",
+        "participant list",
+        "usernames of members",
+        "list usernames",
         "poll",
         "ban",
         "kick",

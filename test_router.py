@@ -100,6 +100,12 @@ def test_keyword_route_observability_priority():
     assert routed[0] == "observability"
 
 
+def test_keyword_route_chatmember_usernames_routes_groups():
+    routed = _keyword_route("list the usernames of chatmembers")
+    assert routed
+    assert routed[0] == "groups"
+
+
 def test_keyword_route_workflow_priority():
     routed = _keyword_route("do this step by step as a workflow")
     assert routed

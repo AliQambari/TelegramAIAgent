@@ -15,6 +15,10 @@ COMMAND_INVENTORY: Tuple[CommandItem, ...] = (
     ("/mistral <model>", "switch active model provider to Mistral"),
     ("/whichmodel", "show live model lists from providers"),
     ("/ai <request>", "multi-agent execution with tool calling"),
+    ("/remind <when> to <text>", "fast deterministic reminder"),
+    ("/reminders", "list saved reminders"),
+    ("/reminder cancel <task_id>", "cancel a reminder"),
+    ("/reminder snooze <task_id> <duration>", "postpone a reminder"),
     ("/fwd <request>", "fast channel forwarding commands (also supports `.fwd`)"),
     ("/ud <request>", "fast Google Drive commands (also supports `.ud`)"),
     ("/unreadchats [limit]", "list chats that currently have unread messages"),
@@ -71,6 +75,20 @@ CHEATSHEET_SECTIONS: Dict[str, CheatSection] = {
             "`/ai agents=contacts,executor | send \\\"Hello\\\" to Ali and pin it`",
             "If target is ambiguous, reply with `/ai 1`, `/ai @username`, or `/ai <chat_id>`.",
             "Use this for cross-chat multi-step tasks and tool chaining.",
+        ),
+    ),
+    "reminders": CheatSection(
+        title="Reminder Commands",
+        lines=(
+            "`/remind in 30 minutes to stretch`",
+            "`/remind in 2 hours to check invoices`",
+            "`/remind tomorrow at 09:00 to call Ali`",
+            "`/remind at 21:00 to review notes`",
+            "`/remind 2026-06-10 14:30 to send report`",
+            "`/reminders`",
+            "`/reminder cancel <task_id>`",
+            "`/reminder snooze <task_id> 10 minutes`",
+            "`/ai remind me ...` still works for flexible model-routed wording.",
         ),
     ),
     "diag": CheatSection(
@@ -279,6 +297,10 @@ CHEATSHEET_ALIASES: Dict[str, str] = {
     "model": "models",
     "provider": "models",
     "providers": "models",
+    "remind": "reminders",
+    "reminder": "reminders",
+    "reminders": "reminders",
+    "tasks": "reminders",
     "route": "diag",
     "routing": "diag",
     "diagnostic": "diag",
@@ -334,6 +356,7 @@ TOPIC_ORDER: Tuple[str, ...] = (
     "commands",
     "models",
     "ai",
+    "reminders",
     "diag",
     "media",
     "qr",
@@ -404,6 +427,7 @@ def build_cheatsheet_text(topic: str = "") -> str:
             "- `/cheatsheet stt` for full Whisper/Google/Voxtral matrix\n"
             "- `/cheatsheet tts` for full Groq/Edge voice matrix\n"
             "- `/cheatsheet media` for /dl /vision /link overview\n"
+            "- `/cheatsheet reminders` for fast reminder commands\n"
             "- `/cheatsheet qr` for QR scan/encode commands\n"
             "- `/cheatsheet factcheck` for claim verification flow\n"
             "- `/cheatsheet diag` to read [diag] fields\n\n"
@@ -427,6 +451,8 @@ def build_help_text() -> str:
         "**AI Telegram Assistant**\n\n"
         "**Core**\n"
         "`/ai <request>` - multi-agent tool execution\n"
+        "`/remind in 30 minutes to stretch` - save reminder\n"
+        "`/reminders` - list reminders\n"
         "`/fwd <request>` - fast forwarding commands\n"
         "`/ud <request>` - fast Drive commands\n\n"
         "**Relay**\n"

@@ -9,6 +9,10 @@ def test_cheatsheet_commands_contains_all_top_level_commands():
         "/mistral <model>",
         "/whichmodel",
         "/ai <request>",
+        "/remind <when> to <text>",
+        "/reminders",
+        "/reminder cancel <task_id>",
+        "/reminder snooze <task_id> <duration>",
         "/fwd <request>",
         "/ud <request>",
         "/unreadchats [limit]",
@@ -61,6 +65,9 @@ def test_cheatsheet_aliases_for_command_topics():
     fact_text = build_cheatsheet_text("verify")
     assert "Cheatsheet: Fact Check Command" in fact_text
 
+    reminder_text = build_cheatsheet_text("remind")
+    assert "Cheatsheet: Reminder Commands" in reminder_text
+
 
 def test_cheatsheet_unknown_topic():
     text = build_cheatsheet_text("not-a-topic")
@@ -70,6 +77,8 @@ def test_cheatsheet_unknown_topic():
 def test_help_text_contains_core_shortcuts():
     text = build_help_text()
     assert "/ai <request>" in text
+    assert "/remind in 30 minutes to stretch" in text
+    assert "/reminders" in text
     assert "/fwd <request>" in text
     assert "/ud <request>" in text
     assert "/anon add <chat_id>" in text

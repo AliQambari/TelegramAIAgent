@@ -6,6 +6,7 @@ from .anonymous_ops import register_anonymous_handlers
 from .drive_ops import register_drive_handlers
 from .forwarding import register_forwarding_handlers
 from .media_ops import register_media_handlers
+from .reminders import register_reminder_handlers
 
 
 def register_ops_handlers(runtime: AppRuntime) -> None:
@@ -14,4 +15,5 @@ def register_ops_handlers(runtime: AppRuntime) -> None:
     register_forwarding_handlers(runtime)
     register_drive_handlers(runtime)
     register_media_handlers(runtime)
+    register_reminder_handlers(runtime)
 
