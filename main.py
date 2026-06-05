@@ -36,6 +36,7 @@ from core.function_registry import (
 from core.router import AGENTS, CORE_TOOLS
 from core.tool_schemas import TOOLS, TOOL_SCHEMA_GROUPS
 from infrastructure.scheduling.runtime import scheduler
+from services.storage import dropbox_service
 
 @dataclass(frozen=True)
 class RuntimeConfig:
@@ -167,6 +168,7 @@ async def main_bot(runtime: AppRuntime):
     )
     initialize_channel_forwarder(client, scheduler)
     set_drive_client(client)
+    dropbox_service.client = client
     sync_all_schedules()
     print(f"[ok] Bot running - {len(TOOLS)} tools, {len(FUNCTION_MAP)} functions")
     await client.run_until_disconnected()

@@ -21,6 +21,7 @@ COMMAND_INVENTORY: Tuple[CommandItem, ...] = (
     ("/reminder snooze <task_id> <duration>", "postpone a reminder"),
     ("/fwd <request>", "fast channel forwarding commands (also supports `.fwd`)"),
     ("/ud <request>", "fast Google Drive commands (also supports `.ud`)"),
+    ("/dbx <request>", "fast Dropbox commands (also supports `.dropbox`)"),
     ("/unreadchats [limit]", "list chats that currently have unread messages"),
     ("/anon add <chat_id>", "add a relay source chat for current control chat"),
     ("/anon remove <chat_id>", "remove one relay source chat from current control chat"),
@@ -216,6 +217,19 @@ CHEATSHEET_SECTIONS: Dict[str, CheatSection] = {
             "Supports natural language and deterministic parsing first.",
         ),
     ),
+    "dbx": CheatSection(
+        title="Dropbox Commands",
+        lines=(
+            "`/dbx list folders`",
+            "`/dbx list files in Photos`",
+            "`/dbx upload this to Photos` (reply to media)",
+            "`/dbx download report.pdf from Documents`",
+            "`/dbx delete report.pdf from Documents`",
+            "`/dbx delete folder Photos`",
+            "Uses Dropbox `/Telegram/` as the root folder.",
+            "Requires `DROPBOX_ACCESS_TOKEN` in `.env`.",
+        ),
+    ),
     "anon": CheatSection(
         title="Anonymous Relay Commands",
         lines=(
@@ -314,6 +328,8 @@ CHEATSHEET_ALIASES: Dict[str, str] = {
     "exec": "executor",
     "xchat": "executor",
     "drive": "ud",
+    "dropbox": "dbx",
+    "dbx": "dbx",
     "anon": "anon",
     "anonymous": "anon",
     "relay": "anon",
@@ -365,6 +381,7 @@ TOPIC_ORDER: Tuple[str, ...] = (
     "tts",
     "fwd",
     "ud",
+    "dbx",
     "anon",
     "documents",
     "workflow",
@@ -422,7 +439,7 @@ def build_cheatsheet_text(topic: str = "") -> str:
             "Start here:\n"
             "- `/cheatsheet commands` for complete command inventory\n"
             "- `/cheatsheet ai` for multi-agent usage patterns\n"
-            "- `/cheatsheet fwd` and `/cheatsheet ud` for fast deterministic command paths\n"
+            "- `/cheatsheet fwd`, `/cheatsheet ud`, and `/cheatsheet dbx` for fast deterministic command paths\n"
             "- `/cheatsheet anon` for cross-chat unread relay and direct send/reply\n"
             "- `/cheatsheet stt` for full Whisper/Google/Voxtral matrix\n"
             "- `/cheatsheet tts` for full Groq/Edge voice matrix\n"
@@ -454,7 +471,8 @@ def build_help_text() -> str:
         "`/remind in 30 minutes to stretch` - save reminder\n"
         "`/reminders` - list reminders\n"
         "`/fwd <request>` - fast forwarding commands\n"
-        "`/ud <request>` - fast Drive commands\n\n"
+        "`/ud <request>` - fast Drive commands\n"
+        "`/dbx <request>` - fast Dropbox commands\n\n"
         "**Relay**\n"
         "`/unreadchats [limit]`, `/anon add <chat_id>`, `/anon remove <chat_id>`\n"
         "`/anon list`, `/anon clear`\n"

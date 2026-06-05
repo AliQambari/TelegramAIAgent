@@ -15,6 +15,7 @@ def test_cheatsheet_commands_contains_all_top_level_commands():
         "/reminder snooze <task_id> <duration>",
         "/fwd <request>",
         "/ud <request>",
+        "/dbx <request>",
         "/unreadchats [limit]",
         "/anon add <chat_id>",
         "/anon remove <chat_id>",
@@ -46,6 +47,9 @@ def test_cheatsheet_commands_contains_all_top_level_commands():
 def test_cheatsheet_aliases_for_command_topics():
     drive_text = build_cheatsheet_text("drive")
     assert "Cheatsheet: Drive Commands" in drive_text
+
+    dropbox_text = build_cheatsheet_text("dropbox")
+    assert "Cheatsheet: Dropbox Commands" in dropbox_text
 
     fwd_text = build_cheatsheet_text("forwarding")
     assert "Cheatsheet: Forwarding Commands" in fwd_text
@@ -81,6 +85,7 @@ def test_help_text_contains_core_shortcuts():
     assert "/reminders" in text
     assert "/fwd <request>" in text
     assert "/ud <request>" in text
+    assert "/dbx <request>" in text
     assert "/anon add <chat_id>" in text
     assert "/fetch <chat_id> [limit]" in text
     assert "/qrscan" in text
