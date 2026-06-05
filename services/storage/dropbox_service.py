@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gc
+import json
 import os
 import tempfile
 import time
@@ -126,9 +127,8 @@ async def upload_to_dropbox(message_id, chat_id, folder=None):
                     headers={
                         **_headers(token),
                         "Content-Type": "application/octet-stream",
-                        "Dropbox-API-Arg": (
-                            f'{{"path": "{dropbox_path}", "mode": "overwrite", '
-                            '"autorename": false, "mute": false}}'
+                        "Dropbox-API-Arg": json.dumps(
+                            {"path": dropbox_path, "mode": "overwrite", "autorename": False, "mute": False}
                         ),
                     },
                     content=handle.read(),
@@ -204,7 +204,7 @@ async def download_from_dropbox(filename, folder=None, chat_id=None):
             f"{DROPBOX_CONTENT_URL}/files/download",
             headers={
                 **_headers(token),
-                "Dropbox-API-Arg": f'{{"path": "{dropbox_path}"}}',
+                "Dropbox-API-Arg": json.dumps({"path": dropbox_path}),
             },
         )
     if response.status_code >= 400:

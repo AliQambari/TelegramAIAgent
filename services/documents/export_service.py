@@ -77,7 +77,13 @@ def _export_path(title: str, extension: str) -> str:
 
 def create_docx_export(messages: Iterable[ExportMessage], title: str = "Telegram Export") -> str:
     """Create a DOCX file and return its path."""
-    from docx import Document
+    try:
+        from docx import Document
+    except ImportError as exc:
+        raise RuntimeError(
+            "DOCX export needs python-docx installed in the bot runtime. "
+            "Install it with: python -m pip install python-docx"
+        ) from exc
 
     records = list(messages)
     path = _export_path(title, "docx")
