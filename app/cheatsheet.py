@@ -15,6 +15,8 @@ COMMAND_INVENTORY: Tuple[CommandItem, ...] = (
     ("/mistral <model>", "switch active model provider to Mistral"),
     ("/whichmodel", "show live model lists from providers"),
     ("/ai <request>", "multi-agent execution with tool calling"),
+    ("/answer [flags]", "reply-aware polished Q&A"),
+    ("/english [instruction]", "English-learning coach for replied text"),
     ("/remind <when> to <text>", "fast deterministic reminder"),
     ("/reminders", "list saved reminders"),
     ("/reminder cancel <task_id>", "cancel a reminder"),
@@ -35,6 +37,10 @@ COMMAND_INVENTORY: Tuple[CommandItem, ...] = (
     ("/link", "create a public link for replied media"),
     ("/stt [flags]", "speech to text for replied voice"),
     ("/tts [flags] [text]", "text to speech"),
+    ("/speak [flags] [text]", "natural TTS alias for replied text"),
+    ("/docx [scope]", "export replied/recent messages to DOCX"),
+    ("/pdf [scope]", "export replied/recent messages to PDF"),
+    ("/export [pdf|docx] [scope]", "export Telegram messages as a document"),
     ("/vision [prompt]", "analyze replied image"),
     ("/describe [prompt]", "alias for /vision"),
     ("/qrscan", "scan QR value(s) from replied image/file"),
@@ -76,6 +82,18 @@ CHEATSHEET_SECTIONS: Dict[str, CheatSection] = {
             "`/ai agents=contacts,executor | send \\\"Hello\\\" to Ali and pin it`",
             "If target is ambiguous, reply with `/ai 1`, `/ai @username`, or `/ai <chat_id>`.",
             "Use this for cross-chat multi-step tasks and tool chaining.",
+        ),
+    ),
+    "qa": CheatSection(
+        title="Native Answer and English Coach",
+        lines=(
+            "Reply to a text message and run:",
+            "`/answer` -> polished native-sounding answer",
+            "`/answer -tts` -> answer plus natural voice note",
+            "`/english` -> grammar/vocabulary/native phrasing coach",
+            "`/english explain why this sounds wrong`",
+            "`/speak` or `/say` -> read replied text as voice",
+            "Requires an active model for `/answer` and `/english`.",
         ),
     ),
     "reminders": CheatSection(
@@ -191,6 +209,21 @@ CHEATSHEET_SECTIONS: Dict[str, CheatSection] = {
             "`/tts -edge -fa سلام`",
             "`/tts -edge -v male -fa سلام`",
             "`/tts` (while replying to a text message)",
+            "`/speak` (natural alias while replying to text)",
+            "`/say -edge -en hello`",
+        ),
+    ),
+    "exports": CheatSection(
+        title="Document Export Commands",
+        lines=(
+            "`/docx` while replying to a message -> DOCX for that message",
+            "`/pdf` while replying to a message -> PDF for that message",
+            "`/docx last 50` -> DOCX from recent chat messages",
+            "`/pdf last 100` -> PDF from recent chat messages",
+            "`/export pdf last 50`",
+            "`/export docx last 50`",
+            "`/docx last 25 title Meeting Notes`",
+            "Maximum export size is capped to keep Telegram upload reliable.",
         ),
     ),
     "fwd": CheatSection(
@@ -311,6 +344,11 @@ CHEATSHEET_ALIASES: Dict[str, str] = {
     "model": "models",
     "provider": "models",
     "providers": "models",
+    "answer": "qa",
+    "qa": "qa",
+    "english": "qa",
+    "coach": "qa",
+    "native": "qa",
     "remind": "reminders",
     "reminder": "reminders",
     "reminders": "reminders",
@@ -323,6 +361,10 @@ CHEATSHEET_ALIASES: Dict[str, str] = {
     "obs": "observability",
     "doc": "documents",
     "docs": "documents",
+    "docx": "exports",
+    "pdf": "exports",
+    "export": "exports",
+    "exports": "exports",
     "flow": "workflow",
     "wf": "workflow",
     "exec": "executor",
@@ -354,6 +396,9 @@ CHEATSHEET_ALIASES: Dict[str, str] = {
     "edge-tts": "tts",
     "edge_tts": "tts",
     "tts": "tts",
+    "speak": "tts",
+    "say": "tts",
+    "readaloud": "tts",
     "vision": "media",
     "link": "media",
     "dl": "media",
@@ -372,6 +417,7 @@ TOPIC_ORDER: Tuple[str, ...] = (
     "commands",
     "models",
     "ai",
+    "qa",
     "reminders",
     "diag",
     "media",
@@ -379,6 +425,7 @@ TOPIC_ORDER: Tuple[str, ...] = (
     "factcheck",
     "stt",
     "tts",
+    "exports",
     "fwd",
     "ud",
     "dbx",
@@ -439,11 +486,13 @@ def build_cheatsheet_text(topic: str = "") -> str:
             "Start here:\n"
             "- `/cheatsheet commands` for complete command inventory\n"
             "- `/cheatsheet ai` for multi-agent usage patterns\n"
+            "- `/cheatsheet qa` for polished answers, English coaching, and voice replies\n"
             "- `/cheatsheet fwd`, `/cheatsheet ud`, and `/cheatsheet dbx` for fast deterministic command paths\n"
             "- `/cheatsheet anon` for cross-chat unread relay and direct send/reply\n"
             "- `/cheatsheet stt` for full Whisper/Google/Voxtral matrix\n"
             "- `/cheatsheet tts` for full Groq/Edge voice matrix\n"
             "- `/cheatsheet media` for /dl /vision /link overview\n"
+            "- `/cheatsheet exports` for DOCX/PDF message exports\n"
             "- `/cheatsheet reminders` for fast reminder commands\n"
             "- `/cheatsheet qr` for QR scan/encode commands\n"
             "- `/cheatsheet factcheck` for claim verification flow\n"
@@ -468,11 +517,16 @@ def build_help_text() -> str:
         "**AI Telegram Assistant**\n\n"
         "**Core**\n"
         "`/ai <request>` - multi-agent tool execution\n"
+        "`/answer` - polished reply-aware Q&A\n"
+        "`/english` - English-learning coach for replied text\n"
         "`/remind in 30 minutes to stretch` - save reminder\n"
         "`/reminders` - list reminders\n"
         "`/fwd <request>` - fast forwarding commands\n"
         "`/ud <request>` - fast Drive commands\n"
         "`/dbx <request>` - fast Dropbox commands\n\n"
+        "**Exports**\n"
+        "`/docx`, `/pdf` - export replied message\n"
+        "`/docx last 50`, `/pdf last 50` - export recent messages\n\n"
         "**Relay**\n"
         "`/unreadchats [limit]`, `/anon add <chat_id>`, `/anon remove <chat_id>`\n"
         "`/anon list`, `/anon clear`\n"
@@ -487,6 +541,7 @@ def build_help_text() -> str:
         "`/link` (reply to media)\n"
         "`/stt` (reply to voice)\n"
         "`/tts` (reply or text)\n"
+        "`/speak` or `/say` (natural TTS aliases)\n"
         "`/vision` or `/describe` (reply to image)\n"
         "`/qrscan` (reply to image/file)\n"
         "`/qrencode <text>` (or reply to text)\n"

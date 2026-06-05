@@ -259,10 +259,10 @@ def register_media_handlers(runtime: AppRuntime) -> None:
         except Exception as e:
             await event.edit(f"[error] {str(e)}")
 
-    @client.on(events.NewMessage(pattern=r"^/tts(.*)$", outgoing=True))
+    @client.on(events.NewMessage(pattern=r"^/(tts|speak|say|readaloud)(.*)$", outgoing=True))
     async def tts_command(event):
         reply_msg = await event.get_reply_message()
-        args_text = event.pattern_match.group(1).strip()
+        args_text = event.pattern_match.group(2).strip()
 
         text_to_speak = ""
         reply_id = event.id
