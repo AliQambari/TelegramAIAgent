@@ -33,57 +33,44 @@ async def analyze_image_groq(
     try:
         import base64
         import httpx
-        import tempfile
-        import os
 
-        # Get Groq API key
         groq_key = os.environ.get("GROQ_API_KEY")
         if not groq_key:
-            return "âŒ GROQ_API_KEY not set in .env"
+            return "[error] GROQ_API_KEY not set in .env"
 
-        # Get the message
         entity = await client.get_entity(chat_id)
         msg = await client.get_messages(entity, ids=message_id)
-        
         if not msg or not msg.media:
-            return "âŒ No media found in this message."
+            return "[error] No media found in this message."
 
-        # Download image
         with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as f:
             file_path = f.name
-        
+
         await client.download_media(msg, file=file_path)
 
-        # Encode image to Base64 Data URL
         try:
             with open(file_path, "rb") as image_file:
-                base64_image = base64.b64encode(image_file.read()).decode('utf-8')
+                base64_image = base64.b64encode(image_file.read()).decode("utf-8")
                 image_data_url = f"data:image/jpeg;base64,{base64_image}"
         finally:
-            os.unlink(file_path) # Cleanup
+            os.unlink(file_path)
 
-        # Send to Groq API
         async with httpx.AsyncClient(timeout=60) as http_client:
             response = await http_client.post(
                 "https://api.groq.com/openai/v1/chat/completions",
                 headers={"Authorization": f"Bearer {groq_key}"},
                 json={
-                    "model": "meta-llama/llama-4-maverick-17b-128e-instruct", # Using the Maverick model
+                    "model": "meta-llama/llama-4-maverick-17b-128e-instruct",
                     "messages": [
                         {
                             "role": "user",
                             "content": [
-                                {
-                                    "type": "text",
-                                    "text": prompt
-                                },
+                                {"type": "text", "text": prompt},
                                 {
                                     "type": "image_url",
-                                    "image_url": {
-                                        "url": image_data_url
-                                    }
-                                }
-                            ]
+                                    "image_url": {"url": image_data_url},
+                                },
+                            ],
                         }
                     ],
                     "temperature": 1,
@@ -93,16 +80,14 @@ async def analyze_image_groq(
             )
 
         if response.status_code != 200:
-            return f"âŒ Groq Error {response.status_code}: {response.text}"
+            return f"[error] Groq error {response.status_code}: {response.text}"
 
         result = response.json()
-        content = result['choices'][0]['message']['content']
-        
-        return f"ðŸ‘ï¸ **Maverick Vision:**\n\n{content}"
+        content = result["choices"][0]["message"]["content"]
+        return f"Vision Analysis:\n\n{content}"
 
     except Exception as e:
-        return f"âŒ Analysis Error: {e}"
-    
+        return f"[error] Analysis error: {e}"
 async def text_to_speech(
     chat_id: Union[int, str],
     text: str,
@@ -112,15 +97,13 @@ async def text_to_speech(
     """Generate speech from text using Groq TTS."""
     try:
         import httpx
-        import tempfile
-        import os
 
         groq_key = os.environ.get("GROQ_API_KEY")
         if not groq_key:
-            return "âŒ GROQ_API_KEY not set in .env"
+            return "[error] GROQ_API_KEY not set in .env"
 
         if not text:
-            return "âŒ No text provided"
+            return "[error] No text provided"
 
         async with httpx.AsyncClient(timeout=30) as http_client:
             response = await http_client.post(
@@ -135,7 +118,7 @@ async def text_to_speech(
             )
 
         if response.status_code != 200:
-            return f"âŒ Groq TTS error: {response.status_code} â€” {response.text}"
+            return f"[error] Groq TTS error: {response.status_code} - {response.text}"
 
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
             f.write(response.content)
@@ -148,16 +131,15 @@ async def text_to_speech(
                 tmp_path,
                 voice_note=True,
                 reply_to=reply_to_id,
-                caption=f"ðŸ—£ï¸ **TTS** ({voice})"
+                caption=f"TTS ({voice})",
             )
-            return "âœ… Voice note sent!"
+            return "[ok] Voice note sent."
         finally:
             if os.path.exists(tmp_path):
                 os.unlink(tmp_path)
 
     except Exception as e:
-        return f"âŒ TTS Error: {e}"
-
+        return f"[error] TTS error: {e}"
 async def text_to_speech_edge(
     chat_id: Union[int, str],
     text: str,
@@ -167,11 +149,9 @@ async def text_to_speech_edge(
     """Generate speech using Edge TTS (Free, no API key)."""
     try:
         import edge_tts
-        import tempfile
-        import os
 
         if not text:
-            return "âŒ No text provided"
+            return "[error] No text provided"
 
         with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as f:
             tmp_path = f.name
@@ -186,18 +166,17 @@ async def text_to_speech_edge(
                 tmp_path,
                 voice_note=True,
                 reply_to=reply_to_id,
-                caption=f"ðŸ—£ï¸ **Edge TTS** ({voice})"
+                caption=f"Edge TTS ({voice})",
             )
-            return "âœ… Voice note sent!"
+            return "[ok] Voice note sent."
         finally:
             if os.path.exists(tmp_path):
                 os.unlink(tmp_path)
 
     except ImportError:
-        return "âŒ Install: pip install edge-tts"
+        return "[error] Install dependency: pip install edge-tts"
     except Exception as e:
-        return f"âŒ Edge TTS Error: {e}"
-
+        return f"[error] Edge TTS error: {e}"
 def _stt_chunk_threshold_bytes() -> int:
     raw = os.environ.get("STT_PROVIDER_MAX_MB", "20").strip()
     try:
@@ -388,46 +367,39 @@ async def transcribe_voice_google(
     message_id: int,
     language: str = "fa-IR"
 ) -> str:
-    """Transcribe voice/audio using Google Speech Recognition (FREE)."""
+    """Transcribe voice/audio using Google Speech Recognition (free)."""
     try:
-        import tempfile
-        import subprocess
         import speech_recognition as sr
 
-        # Get the message
         entity = await client.get_entity(chat_id)
         msg = await client.get_messages(entity, ids=message_id)
         if isinstance(msg, list):
             msg = msg[0] if msg else None
 
         if not msg or not msg.media:
-            return "âŒ No media in this message"
+            return "[error] No media in this message"
 
-        # Check if it's voice/audio
         from telethon.tl.types import DocumentAttributeAudio
 
         is_voice = False
-        if hasattr(msg.media, 'document') and msg.media.document:
+        if hasattr(msg.media, "document") and msg.media.document:
             for attr in msg.media.document.attributes:
                 if isinstance(attr, DocumentAttributeAudio):
                     is_voice = True
                     break
 
         if not is_voice:
-            return "âŒ This message is not a voice/audio message"
+            return "[error] This message is not a voice/audio message"
 
-        # Download voice as .ogg
         with tempfile.NamedTemporaryFile(suffix=".ogg", delete=False) as tmp_ogg:
             ogg_path = tmp_ogg.name
 
         await client.download_media(msg, file=ogg_path)
-
         if not os.path.exists(ogg_path):
-            return "âŒ Failed to download voice message"
+            return "[error] Failed to download voice message"
 
         wav_path = None
         try:
-            # Convert OGG to WAV (SpeechRecognition needs WAV)
             with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp_wav:
                 wav_path = tmp_wav.name
 
@@ -438,23 +410,20 @@ async def transcribe_voice_google(
                 check=True,
             )
 
-            # Use SpeechRecognition
             recognizer = sr.Recognizer()
             with sr.AudioFile(wav_path) as source:
                 audio = recognizer.record(source)
 
-            # Transcribe with Google (FREE)
             text = recognizer.recognize_google(audio, language=language)
-
             if not text:
-                return "âŒ No speech detected in audio"
+                return "[error] No speech detected in audio"
 
-            return f"ðŸŽ¤ **Google STT** ({language}):\n\n```\n{text}\n```"
+            return f"STT Google ({language}):\n\n```\n{text}\n```"
 
         except sr.UnknownValueError:
-            return "âŒ Could not understand audio"
+            return "[error] Could not understand audio"
         except sr.RequestError as e:
-            return f"âŒ Google API error: {e}"
+            return f"[error] Google API error: {e}"
         finally:
             if os.path.exists(ogg_path):
                 os.unlink(ogg_path)
@@ -462,12 +431,11 @@ async def transcribe_voice_google(
                 os.unlink(wav_path)
 
     except ImportError:
-        return "âŒ Install: pip install SpeechRecognition pydub"
+        return "[error] Install dependencies: pip install SpeechRecognition pydub"
     except FileNotFoundError:
-        return "âŒ ffmpeg not installed"
+        return "[error] ffmpeg not installed"
     except Exception as e:
-        return f"âŒ Error: {e}"
-    
+        return f"[error] Error: {e}"
 async def transcribe_voice(chat_id: Union[int, str], message_id: int) -> str:
     """Transcribe a voice/audio message using Groq Whisper, with auto chunking."""
     try:
@@ -556,18 +524,16 @@ async def quick_search(query: str, num_results: int = 3) -> str:
         if not results:
             return f"No results for '{query}'"
 
-        lines = [f"ðŸ” **{query}**\n"]
+        lines = [f"Search results for: {query}\n"]
         for i, r in enumerate(results, 1):
             lines.append(f"{i}. **{r['title']}**\n   {r['href']}\n")
 
         return "\n".join(lines)
 
     except ImportError:
-        return "Install: pip install ddgs"
+        return "Install dependency: pip install ddgs"
     except Exception as e:
         return f"Search error: {e}"
-
-
 async def fetch_webpage(url: str, max_chars: int = 4000) -> str:
     """Fetch URL and return clean readable text."""
     try:
@@ -594,12 +560,10 @@ async def fetch_webpage(url: str, max_chars: int = 4000) -> str:
         if len(text) > max_chars:
             text = text[:max_chars] + "\n\n...[truncated]"
 
-        return f"ðŸ“„ **{title}**\n\n{text}"
+        return f"Page: {title}\n\n{text}"
 
     except Exception as e:
         return f"Fetch error: {e}"
-
-
 async def http_request(url: str, method: str = "GET", headers: dict = None, body: str = None) -> str:
     """Make HTTP request to any URL/API."""
     try:
@@ -625,9 +589,9 @@ async def http_request(url: str, method: str = "GET", headers: dict = None, body
                     body_text = await resp.text()
 
                 if len(body_text) > 3500:
-                    body_text = body_text[:3500] + "\nâ€¦[truncated]"
+                    body_text = body_text[:3500] + "\n...[truncated]"
 
-                return f"ðŸŒ **{method.upper()}** `{status}`\n\n```\n{body_text}\n```"
+                return f"HTTP {method.upper()} `{status}`\n\n```\n{body_text}\n```"
 
     except Exception as e:
         return f"HTTP error: {e}"
@@ -643,18 +607,16 @@ async def search_and_send_images(
             from ddgs import DDGS
         except ImportError:
             from duckduckgo_search import DDGS
-        import tempfile
-        import aiohttp
 
         num_images = min(num_images, 5)
 
         loop = asyncio.get_event_loop()
+
         def _search():
             with DDGS() as ddgs:
                 return list(ddgs.images(query, max_results=num_images))
 
         results = await loop.run_in_executor(None, _search)
-
         if not results:
             return f"No images found for '{query}'"
 
@@ -666,14 +628,14 @@ async def search_and_send_images(
             for img in results:
                 try:
                     async with session.get(
-                        img['image'],
+                        img["image"],
                         timeout=aiohttp.ClientTimeout(total=10),
-                        headers={"User-Agent": "Mozilla/5.0"}
+                        headers={"User-Agent": "Mozilla/5.0"},
                     ) as resp:
                         if resp.status != 200:
                             continue
 
-                        ext = os.path.splitext(img['image'])[1] or '.jpg'
+                        ext = os.path.splitext(img["image"])[1] or ".jpg"
                         with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as f:
                             f.write(await resp.read())
                             tmp = f.name
@@ -682,30 +644,26 @@ async def search_and_send_images(
                             sent_msg = await client.send_file(
                                 entity,
                                 tmp,
-                                caption=f"ðŸ” {img['title']}"
+                                caption=f"Image: {img['title']}",
                             )
                             sent += 1
                             sent_message_ids.append(sent_msg.id)
                         finally:
                             os.unlink(tmp)
-
                 except Exception:
                     continue
 
-        # Logic: Only explicitly mention IDs if it might be for a follow-up task.
-        # Otherwise, keep it simple so AI doesn't get confused.
-        
         if sent_message_ids:
             ids_str = ", ".join(str(mid) for mid in sent_message_ids)
-            return f"SUCCESS: I have successfully sent {sent} image(s) of '{query}' to the chat. (Internal IDs: {ids_str})"
+            return (
+                f"SUCCESS: Sent {sent} image(s) for '{query}'. "
+                f"(Internal IDs: {ids_str})"
+            )
 
         return f"SUCCESS: Sent {sent} image(s) for '{query}'."
 
     except Exception as e:
         return f"Error: {e}"
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-#  3-7. PERSISTENT MEMORY / BRAIN
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 MEMORY_DB = os.path.join(PROJECT_ROOT, "bot_memory.db")
 
 def _init_memory_db():
@@ -746,7 +704,7 @@ async def save_memory(key: str, content: str, category: str = "general") -> str:
             action = "Saved"
         conn.commit()
         conn.close()
-        return f"ðŸ’¾ {action} memory: **{key}** [{category}]"
+        return f"[ok] {action} memory: **{key}** [{category}]"
     except Exception as e:
         return f"Error saving memory: {e}"
 
@@ -764,7 +722,9 @@ async def recall_memory(key: str) -> str:
             return f"No memory matching '{key}'"
         lines = []
         for r in rows:
-            lines.append(f"ðŸ§  **{r[0]}** [{r[2]}]\n{r[1]}\n_Created: {r[3]} | Updated: {r[4]}_\n")
+            lines.append(
+                f"**{r[0]}** [{r[2]}]\n{r[1]}\n_Created: {r[3]} | Updated: {r[4]}_\n"
+            )
         return "\n".join(lines)
     except Exception as e:
         return f"Error: {e}"
@@ -786,10 +746,10 @@ async def list_memories(category: str = None) -> str:
         conn.close()
         if not rows:
             return "No memories saved." + (f" (category: {category})" if category else "")
-        lines = [f"ðŸ§  **Memories** ({len(rows)}):\n"]
+        lines = [f"**Memories** ({len(rows)}):\n"]
         for r in rows:
-            preview = r[1][:80] + "â€¦" if len(r[1]) > 80 else r[1]
-            lines.append(f"â€¢ **{r[0]}** [{r[2]}] â€” {preview}")
+            preview = r[1][:80] + "..." if len(r[1]) > 80 else r[1]
+            lines.append(f"- **{r[0]}** [{r[2]}] - {preview}")
         return "\n".join(lines)
     except Exception as e:
         return f"Error: {e}"
@@ -806,10 +766,10 @@ async def search_memories(query: str) -> str:
         conn.close()
         if not rows:
             return f"No memories matching '{query}'"
-        lines = [f"ðŸ” Found {len(rows)} memories:\n"]
+        lines = [f"Found {len(rows)} memories:\n"]
         for r in rows:
-            preview = r[1][:100] + "â€¦" if len(r[1]) > 100 else r[1]
-            lines.append(f"â€¢ **{r[0]}** [{r[2]}]: {preview}")
+            preview = r[1][:100] + "..." if len(r[1]) > 100 else r[1]
+            lines.append(f"- **{r[0]}** [{r[2]}]: {preview}")
         return "\n".join(lines)
     except Exception as e:
         return f"Error: {e}"
@@ -823,7 +783,7 @@ async def delete_memory(key: str) -> str:
         conn.commit()
         deleted = cur.rowcount
         conn.close()
-        return f"ðŸ—‘ï¸ Deleted memory '{key}'" if deleted else f"Memory '{key}' not found"
+        return f"[ok] Deleted memory '{key}'" if deleted else f"Memory '{key}' not found"
     except Exception as e:
         return f"Error: {e}"
 
@@ -870,7 +830,7 @@ async def summarize_chat(chat_id: Union[int, str], limit: int = 50, language: st
             max_tokens=600,
         )
         summary = resp.choices[0].message.content
-        return f"ðŸ“‹ **Chat Summary** ({len(chat_lines)} messages, last {limit} fetched):\n\n{summary}"
+        return f"**Chat Summary** ({len(chat_lines)} messages, last {limit} fetched):\n\n{summary}"
     except Exception as e:
         return f"Error summarizing: {e}"
 
@@ -979,7 +939,7 @@ async def run_code(code: str, timeout_seconds: int = 10) -> str:
         code_lower = code.lower()
         for d in dangerous:
             if d.lower() in code_lower:
-                return f"â›” Blocked: `{d}` is not allowed for security reasons."
+                return f"[error] Blocked: `{d}` is not allowed for security reasons."
         
         with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
             f.write(code)
@@ -999,19 +959,19 @@ async def run_code(code: str, timeout_seconds: int = 10) -> str:
             stdout_s = stdout.decode(errors="replace")[:2000]
             stderr_s = stderr.decode(errors="replace")[:1000]
 
-            parts = ["ðŸ **Code Execution:**\n"]
+            parts = ["**Code Execution:**\n"]
             if stdout_s.strip():
                 parts.append(f"**Output:**\n```\n{stdout_s}\n```")
             if stderr_s.strip():
                 parts.append(f"**Stderr:**\n```\n{stderr_s}\n```")
             if not stdout_s.strip() and not stderr_s.strip():
-                parts.append("âœ… Executed successfully (no output)")
+                parts.append("[ok] Executed successfully (no output)")
             return "\n".join(parts)
         finally:
             os.unlink(tmp)
     
     except asyncio.TimeoutError:
-        return f"â±ï¸ Timed out after {timeout_seconds}s"
+        return f"[error] Timed out after {timeout_seconds}s"
     except Exception as e:
         return f"Execution error: {e}"
 
@@ -1043,8 +1003,8 @@ async def http_request(url: str, method: str = "GET", headers: dict = None, body
                     body_text = await resp.text()
 
                 if len(body_text) > 3500:
-                    body_text = body_text[:3500] + "\nâ€¦[truncated]"
-                return f"ðŸŒ **{method.upper()} {url}** â†’ `{status}`\n\n```\n{body_text}\n```"
+                    body_text = body_text[:3500] + "\n...[truncated]"
+                return f"HTTP {method.upper()} {url} -> `{status}`\n\n```\n{body_text}\n```"
     except Exception as e:
         return f"HTTP error: {e}"
 
@@ -1069,31 +1029,28 @@ async def get_weather(city: str) -> str:
         city_name = area["areaName"][0]["value"]
         country = area["country"][0]["value"]
 
-        result = f"ðŸŒ¤ï¸ **Weather â€” {city_name}, {country}**\n\n"
-        result += f"ðŸŒ¡ï¸ Temp: {cur['temp_C']}Â°C / {cur['temp_F']}Â°F\n"
-        result += f"ðŸ¤” Feels like: {cur['FeelsLikeC']}Â°C\n"
-        result += f"ðŸ“ {cur['weatherDesc'][0]['value']}\n"
-        result += f"ðŸ’¨ Wind: {cur['windspeedKmph']} km/h {cur['winddir16Point']}\n"
-        result += f"ðŸ’§ Humidity: {cur['humidity']}%\n"
-        result += f"â˜ï¸ Cloud: {cur['cloudcover']}%\n"
-        result += f"ðŸ‘ï¸ Visibility: {cur['visibility']} km\n"
-        result += f"ðŸŒ§ï¸ Precipitation: {cur['precipMM']} mm\n"
+        result = f"Weather - {city_name}, {country}\n\n"
+        result += f"Temp: {cur['temp_C']} C / {cur['temp_F']} F\n"
+        result += f"Feels like: {cur['FeelsLikeC']} C\n"
+        result += f"Condition: {cur['weatherDesc'][0]['value']}\n"
+        result += f"Wind: {cur['windspeedKmph']} km/h {cur['winddir16Point']}\n"
+        result += f"Humidity: {cur['humidity']}%\n"
+        result += f"Cloud: {cur['cloudcover']}%\n"
+        result += f"Visibility: {cur['visibility']} km\n"
+        result += f"Precipitation: {cur['precipMM']} mm\n"
 
-        # 3-day forecast
         forecasts = data.get("weather", [])[:3]
         if forecasts:
-            result += "\nðŸ“… **Forecast:**\n"
+            result += "\nForecast:\n"
             for day in forecasts:
-                result += f"  {day['date']}: {day['mintempC']}â€“{day['maxtempC']}Â°C, {day['hourly'][4]['weatherDesc'][0]['value']}\n"
+                result += (
+                    f"  {day['date']}: {day['mintempC']}-{day['maxtempC']} C, "
+                    f"{day['hourly'][4]['weatherDesc'][0]['value']}\n"
+                )
 
         return result
     except Exception as e:
         return f"Weather error: {e}"
-
-
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-#  13. CREATE POLL
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 async def create_poll(
     chat_id: Union[int, str],
     question: str,
@@ -1116,7 +1073,7 @@ async def create_poll(
             multiple_choice=multiple_choice,
         )
         await client.send_message(entity, file=InputMediaPoll(poll=poll))
-        return f"ðŸ“Š Poll created: '{question}' with {len(options)} options"
+        return f"[ok] Poll created: '{question}' with {len(options)} options"
     except Exception as e:
         return f"Poll error: {e}"
 
@@ -1166,18 +1123,18 @@ async def get_chat_statistics(chat_id: Union[int, str], days: int = 7) -> str:
         peak_h = max(hourly, key=hourly.get) if hourly else 0
         peak_d = max(daily, key=daily.get) if daily else "N/A"
 
-        r = f"ðŸ“Š **Chat Stats** (last {days} days)\n\n"
-        r += f"ðŸ“ Messages: {total}\n"
-        r += f"ðŸ“¸ Media: {media_count} ({media_count*100//max(total,1)}%)\n"
-        r += f"ðŸ”— Links: {links}\n"
-        r += f"ðŸ“ Avg length: {total_chars//max(total,1)} chars\n"
-        r += f"ðŸ“ˆ Avg/day: {total/max(days,1):.1f}\n"
-        r += f"â° Peak hour: {peak_h}:00\n"
-        r += f"ðŸ“… Peak day: {peak_d}\n\n"
-        r += "ðŸ‘¥ **Top Senders:**\n"
+        r = f"**Chat Stats** (last {days} days)\n\n"
+        r += f"Messages: {total}\n"
+        r += f"Media: {media_count} ({media_count*100//max(total,1)}%)\n"
+        r += f"Links: {links}\n"
+        r += f"Avg length: {total_chars//max(total,1)} chars\n"
+        r += f"Avg/day: {total/max(days,1):.1f}\n"
+        r += f"Peak hour: {peak_h}:00\n"
+        r += f"Peak day: {peak_d}\n\n"
+        r += "**Top Senders:**\n"
         for name, count in top:
             pct = count * 100 // total
-            bar = "â–ˆ" * (pct // 5) + "â–‘" * (20 - pct // 5)
+            bar = "#" * (pct // 5) + "-" * (20 - pct // 5)
             r += f"  {name}: {count} ({pct}%) {bar}\n"
         return r
     except Exception as e:
@@ -1209,7 +1166,7 @@ async def create_group(
                         await client(functions.channels.InviteToChannelRequest(channel=chat, users=[ue]))
                     except Exception:
                         pass
-            return f"âœ… Created supergroup **{title}** (ID: `-100{chat.id}`)"
+            return f"[ok] Created supergroup **{title}** (ID: `-100{chat.id}`)"
         else:
             user_entities = []
             for u in (users or []):
@@ -1221,7 +1178,7 @@ async def create_group(
                 me = await client.get_me()
                 user_entities = [me]
             await client(functions.messages.CreateChatRequest(title=title, users=user_entities))
-            return f"âœ… Created group **{title}**"
+            return f"[ok] Created group **{title}**"
     except Exception as e:
         return f"Error creating group: {e}"
 
@@ -1259,7 +1216,7 @@ async def bulk_forward_messages(
             if m.text or m.media:
                 await client.forward_messages(to_e, m)
                 count += 1
-        return f"ðŸ“¤ Forwarded {count} messages â†’ {to_chat_id}"
+        return f"[ok] Forwarded {count} messages -> {to_chat_id}"
     except Exception as e:
         return f"Error: {e}"
 
@@ -1388,10 +1345,10 @@ async def export_chat_to_file(
         try:
             await client.send_file(
                 dest_entity, tmp,
-                caption=f"ðŸ“‹ Chat export: {title} ({len(messages)} messages)",
+                caption=f"Chat export: {title} ({len(messages)} messages)",
                 force_document=True,
             )
-            return f"ðŸ“‹ Exported {len(messages)} messages from **{title}**"
+            return f"[ok] Exported {len(messages)} messages from **{title}**"
         finally:
             os.unlink(tmp)
     except Exception as e:
@@ -1410,7 +1367,7 @@ async def ban_user(chat_id: Union[int, str], user_id: Union[int, str]) -> str:
 
         await client.kick_participant(entity, user)
         uname = getattr(user, "first_name", str(user_id))
-        return f"ðŸ”¨ Banned **{uname}** from chat"
+        return f"[ok] Banned **{uname}** from chat"
     except Exception as e:
         return f"Ban error: {e}"
 
@@ -1431,7 +1388,7 @@ async def unban_user(chat_id: Union[int, str], user_id: Union[int, str]) -> str:
             banned_rights=types.ChatBannedRights(until_date=None, view_messages=False),
         ))
         uname = getattr(user, "first_name", str(user_id))
-        return f"âœ… Unbanned **{uname}**"
+        return f"[ok] Unbanned **{uname}**"
     except Exception as e:
         return f"Unban error: {e}"
 
@@ -1446,8 +1403,8 @@ async def set_slow_mode(chat_id: Union[int, str], seconds: int = 0) -> str:
         entity = await client.get_entity(chat_id)
         await client(functions.channels.ToggleSlowModeRequest(channel=entity, seconds=seconds))
         if seconds == 0:
-            return "âœ… Slow mode disabled"
-        return f"âœ… Slow mode set to **{seconds}s**"
+            return "[ok] Slow mode disabled"
+        return f"[ok] Slow mode set to **{seconds}s**"
     except Exception as e:
         return f"Error: {e}"
 
@@ -1464,12 +1421,12 @@ async def get_media_download_link(chat_id: Union[int, str], message_id: int) -> 
         if isinstance(msg, list):
             msg = msg[0] if msg else None
         if not msg or not msg.media:
-            return "âŒ No media in this message"
+            return "[error] No media in this message"
         
         # Download from Telegram
         path = await client.download_media(msg, file=tempfile.gettempdir())
         if not path:
-            return "âŒ Download failed"
+            return "[error] Download failed"
         
         try:
             # Get file size
@@ -1480,7 +1437,7 @@ async def get_media_download_link(chat_id: Union[int, str], message_id: int) -> 
                 # Get best server
                 async with session.get("https://api.gofile.io/servers") as resp:
                     if resp.status != 200:
-                        return "âŒ GoFile API error"
+                        return "[error] GoFile API error"
                     server_data = await resp.json()
                     server = server_data["data"]["servers"][0]["name"]
                 
@@ -1495,14 +1452,18 @@ async def get_media_download_link(chat_id: Union[int, str], message_id: int) -> 
                         timeout=aiohttp.ClientTimeout(total=600)
                     ) as resp:
                         if resp.status != 200:
-                            return f"âŒ Upload failed: HTTP {resp.status}"
+                            return f"[error] Upload failed: HTTP {resp.status}"
                         result = await resp.json()
                         
                         if result.get("status") != "ok":
-                            return f"âŒ Upload failed: {result.get('status')}"
+                            return f"[error] Upload failed: {result.get('status')}"
                         
                         link = result["data"]["downloadPage"]
-                        return f"ðŸ”— **Download Link:**\n{link}\n\nðŸ“¦ Size: {size_mb:.1f} MB\nâš ï¸ Link expires after inactivity"
+                        return (
+                            f"Download Link:\n{link}\n\n"
+                            f"Size: {size_mb:.1f} MB\n"
+                            "Note: Link expires after inactivity."
+                        )
         
         finally:
             # Cleanup
@@ -1510,7 +1471,7 @@ async def get_media_download_link(chat_id: Union[int, str], message_id: int) -> 
                 os.unlink(path)
     
     except Exception as e:
-        return f"âŒ Error: {e}"
+        return f"[error] Error: {e}"
 
 
 def _normalize_async_text_result(func):

@@ -18,8 +18,10 @@ COMMAND_INVENTORY: Tuple[CommandItem, ...] = (
     ("/fwd <request>", "fast channel forwarding commands (also supports `.fwd`)"),
     ("/ud <request>", "fast Google Drive commands (also supports `.ud`)"),
     ("/unreadchats [limit]", "list chats that currently have unread messages"),
-    ("/anon on <chat_id>", "mirror incoming messages from target chat into current chat"),
-    ("/anon off", "stop active anonymous relay for current chat"),
+    ("/anon add <chat_id>", "add a relay source chat for current control chat"),
+    ("/anon remove <chat_id>", "remove one relay source chat from current control chat"),
+    ("/anon list", "list active relay source chats for current control chat"),
+    ("/anon clear", "remove all relay source chats for current control chat"),
     ("/fetch <chat_id> [limit]", "fetch unread messages from target chat with msg IDs"),
     ("/send <chat_id> <text>", "send a direct message to target chat"),
     ("/reply <chat_id> <msg_id> <text>", "reply to a specific target message ID"),
@@ -30,6 +32,9 @@ COMMAND_INVENTORY: Tuple[CommandItem, ...] = (
     ("/tts [flags] [text]", "text to speech"),
     ("/vision [prompt]", "analyze replied image"),
     ("/describe [prompt]", "alias for /vision"),
+    ("/qrscan", "scan QR value(s) from replied image/file"),
+    ("/qrencode <text>", "generate QR image from text"),
+    ("/factcheck <claim>", "verify claim using web evidence + model analysis"),
     ("/health", "runtime health report"),
     ("/ctx", "show short-lived context snapshot"),
     ("/clearctx", "clear short-lived context"),
@@ -91,7 +96,31 @@ CHEATSHEET_SECTIONS: Dict[str, CheatSection] = {
             "`/tts` for TTS (Groq or Edge)",
             "`/vision describe objects and text` (reply to image)",
             "`/describe ...` is alias of `/vision`",
+            "`/qrscan` (reply to image/file with QR)",
+            "`/qrencode <text>` (or reply to text)",
+            "`/factcheck <claim>` (or reply to text message)",
             "Use `/cheatsheet stt` and `/cheatsheet tts` for full mode matrix.",
+        ),
+    ),
+    "qr": CheatSection(
+        title="QR Commands",
+        lines=(
+            "`/qrscan` (reply to image/file)",
+            "`/qrencode <text>` (or reply to text)",
+            "Examples:",
+            "`/qrencode https://example.com`",
+            "`/qrencode Hello world`",
+            "Reply to an image containing QR and send `/qrscan`.",
+        ),
+    ),
+    "factcheck": CheatSection(
+        title="Fact Check Command",
+        lines=(
+            "`/factcheck <claim>`",
+            "Or reply to a text message and send `/factcheck`.",
+            "Pipeline: web search -> fetch top sources -> model verdict.",
+            "Verdict labels: `supported`, `refuted`, `mixed`, `insufficient`.",
+            "Use for quick verification, then open sources for final decisions.",
         ),
     ),
     "stt": CheatSection(
@@ -173,11 +202,14 @@ CHEATSHEET_SECTIONS: Dict[str, CheatSection] = {
         title="Anonymous Relay Commands",
         lines=(
             "`/unreadchats [limit]`",
-            "`/anon on <chat_id>`",
-            "`/anon off`",
+            "`/anon add <chat_id>`",
+            "`/anon remove <chat_id>`",
+            "`/anon list`",
+            "`/anon clear`",
             "`/fetch <chat_id> [limit]` (unread only)",
             "`/send <chat_id> <text>`",
             "`/reply <chat_id> <msg_id> <text>`",
+            "Relay targets are persisted and reloaded after restart.",
             "Mirrored format: `[chat:<id> msg:<id> from:<user>] <text>`",
         ),
     ),
@@ -287,6 +319,14 @@ CHEATSHEET_ALIASES: Dict[str, str] = {
     "vision": "media",
     "link": "media",
     "dl": "media",
+    "qr": "qr",
+    "qrcode": "qr",
+    "qrscan": "qr",
+    "qrencode": "qr",
+    "fact": "factcheck",
+    "factcheck": "factcheck",
+    "verify": "factcheck",
+    "verification": "factcheck",
 }
 
 
@@ -296,6 +336,8 @@ TOPIC_ORDER: Tuple[str, ...] = (
     "ai",
     "diag",
     "media",
+    "qr",
+    "factcheck",
     "stt",
     "tts",
     "fwd",
@@ -362,6 +404,8 @@ def build_cheatsheet_text(topic: str = "") -> str:
             "- `/cheatsheet stt` for full Whisper/Google/Voxtral matrix\n"
             "- `/cheatsheet tts` for full Groq/Edge voice matrix\n"
             "- `/cheatsheet media` for /dl /vision /link overview\n"
+            "- `/cheatsheet qr` for QR scan/encode commands\n"
+            "- `/cheatsheet factcheck` for claim verification flow\n"
             "- `/cheatsheet diag` to read [diag] fields\n\n"
             f"Quick command set: {top_commands}"
         )
@@ -386,7 +430,8 @@ def build_help_text() -> str:
         "`/fwd <request>` - fast forwarding commands\n"
         "`/ud <request>` - fast Drive commands\n\n"
         "**Relay**\n"
-        "`/unreadchats [limit]`, `/anon on <chat_id>`, `/anon off`\n"
+        "`/unreadchats [limit]`, `/anon add <chat_id>`, `/anon remove <chat_id>`\n"
+        "`/anon list`, `/anon clear`\n"
         "`/fetch <chat_id> [limit]`, `/send <chat_id> <text>`, `/reply <chat_id> <msg_id> <text>`\n\n"
         "**Models**\n"
         "`/openrouter <model>`\n"
@@ -399,6 +444,9 @@ def build_help_text() -> str:
         "`/stt` (reply to voice)\n"
         "`/tts` (reply or text)\n"
         "`/vision` or `/describe` (reply to image)\n"
+        "`/qrscan` (reply to image/file)\n"
+        "`/qrencode <text>` (or reply to text)\n"
+        "`/factcheck <claim>` (or reply to text)\n"
         "Deep guides: `/cheatsheet stt` and `/cheatsheet tts`\n\n"
         "**Runtime**\n"
         "`/health`, `/ctx`, `/clearctx`\n"

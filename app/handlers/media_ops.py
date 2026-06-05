@@ -1,12 +1,16 @@
-"""Media and utility command handlers (/dl, /link, /stt, /tts, /vision, /whichmodel)."""
+"""Media/utility handlers (/dl, /link, /stt, /tts, /vision, /qrscan, /qrencode, /factcheck)."""
 
+import json
 import os
 import re
 import tempfile
+from urllib.parse import quote
 
+import aiohttp
 from telethon import events
 
 from agents.files.tools import get_media_download_link
+from agents.internet.tools import fetch_webpage, quick_search
 from agents.utility.tools import (
     analyze_image_groq,
     text_to_speech,
@@ -20,6 +24,13 @@ from core.command_helpers import _download_with_ytdlp, _parse_dl_request
 from infrastructure.text.encoding import normalize_user_text
 
 STT_INLINE_MAX_CHARS = 3500
+FACTCHECK_SEARCH_RESULTS = 6
+FACTCHECK_FETCH_SOURCES = 3
+FACTCHECK_FETCH_MAX_CHARS = 2200
+
+QR_CREATE_URL = "https://api.qrserver.com/v1/create-qr-code/"
+QR_READ_URL = "https://api.qrserver.com/v1/read-qr-code/"
+_URL_RE = re.compile(r"https?://[^\s]+", flags=re.IGNORECASE)
 
 
 def _is_stt_error_result(text: str) -> bool:
@@ -43,6 +54,45 @@ def _should_send_stt_as_file(result_text: str, force_txt: bool) -> bool:
     if _is_stt_error_result(result_text):
         return False
     return len(result_text) > STT_INLINE_MAX_CHARS
+
+
+def _extract_urls(text: str) -> list[str]:
+    urls: list[str] = []
+    seen = set()
+    for match in _URL_RE.finditer(text or ""):
+        url = match.group(0).rstrip(").,]}>\"'")
+        if not url or url in seen:
+            continue
+        seen.add(url)
+        urls.append(url)
+    return urls
+
+
+def _shorten(text: str, max_chars: int = 700) -> str:
+    value = (text or "").strip()
+    if len(value) <= max_chars:
+        return value
+    return value[: max_chars - 3] + "..."
+
+
+def _extract_qr_values(payload: object) -> list[str]:
+    values: list[str] = []
+    if not isinstance(payload, list):
+        return values
+
+    for entry in payload:
+        if not isinstance(entry, dict):
+            continue
+        symbols = entry.get("symbol") or []
+        if not isinstance(symbols, list):
+            continue
+        for symbol in symbols:
+            if not isinstance(symbol, dict):
+                continue
+            data = (symbol.get("data") or "").strip()
+            if data:
+                values.append(data)
+    return values
 
 
 def register_media_handlers(runtime: AppRuntime) -> None:
@@ -357,3 +407,203 @@ def register_media_handlers(runtime: AppRuntime) -> None:
             await event.edit(response[:4000])
         else:
             await event.edit(response)
+
+    @client.on(events.NewMessage(pattern=r"^/qrscan$", outgoing=True))
+    async def qr_scan_command(event):
+        if not event.reply_to:
+            await event.reply("[error] Reply to an image/file with /qrscan")
+            return
+
+        reply_msg = await event.get_reply_message()
+        if not reply_msg or not reply_msg.media:
+            await event.reply("[error] Replied message must contain media")
+            return
+
+        status = await event.reply("[working] Scanning QR code...")
+        tmp_path = None
+
+        try:
+            tmp_path = await client.download_media(reply_msg, file=tempfile.gettempdir())
+            if not tmp_path or not os.path.exists(tmp_path):
+                await status.edit("[error] Could not download replied media")
+                return
+
+            async with aiohttp.ClientSession() as session:
+                with open(tmp_path, "rb") as fobj:
+                    form = aiohttp.FormData()
+                    form.add_field(
+                        "file",
+                        fobj,
+                        filename=os.path.basename(tmp_path),
+                        content_type="application/octet-stream",
+                    )
+                    async with session.post(
+                        QR_READ_URL,
+                        data=form,
+                        timeout=aiohttp.ClientTimeout(total=25),
+                    ) as resp:
+                        if resp.status != 200:
+                            await status.edit("[error] QR scan service is unavailable")
+                            return
+                        payload = await resp.json(content_type=None)
+
+            values = _extract_qr_values(payload)
+            if not values:
+                await status.edit("[error] No QR code detected in the replied media")
+                return
+
+            lines = ["QR Scan Result"]
+            for idx, value in enumerate(values[:5], start=1):
+                lines.append(f"{idx}. {normalize_user_text(_shorten(value, 1000))}")
+
+            result_text = "\n".join(lines)
+            if len(result_text) > 4000:
+                result_text = result_text[:3997] + "..."
+            await status.edit(result_text)
+        except Exception as e:
+            await status.edit(f"[error] QR scan failed: {normalize_user_text(str(e))}")
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+
+    @client.on(events.NewMessage(pattern=r"^/qrencode(?:\s+([\s\S]+))?$", outgoing=True))
+    async def qr_encode_command(event):
+        raw_text = (event.pattern_match.group(1) or "").strip()
+        if not raw_text and event.reply_to:
+            reply_msg = await event.get_reply_message()
+            raw_text = (reply_msg.message or reply_msg.raw_text or "").strip() if reply_msg else ""
+
+        if not raw_text:
+            await event.reply("[error] Usage: /qrencode <text> (or reply to text)")
+            return
+
+        if len(raw_text) > 3500:
+            raw_text = raw_text[:3500]
+
+        status = await event.reply("[working] Generating QR code...")
+        tmp_path = None
+
+        try:
+            encoded = quote(raw_text, safe="")
+            qr_url = f"{QR_CREATE_URL}?size=768x768&format=png&data={encoded}"
+
+            async with aiohttp.ClientSession() as session:
+                async with session.get(
+                    qr_url,
+                    timeout=aiohttp.ClientTimeout(total=25),
+                ) as resp:
+                    if resp.status != 200:
+                        await status.edit("[error] QR generation service is unavailable")
+                        return
+                    png_bytes = await resp.read()
+
+            with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp_file:
+                tmp_file.write(png_bytes)
+                tmp_path = tmp_file.name
+
+            preview = _shorten(raw_text.replace("\n", " "), 160)
+            await client.send_file(
+                event.chat_id,
+                tmp_path,
+                caption=f"QR generated for: {normalize_user_text(preview)}",
+                reply_to=event.id,
+            )
+            await status.edit("[ok] QR code sent.")
+        except Exception as e:
+            await status.edit(f"[error] QR generation failed: {normalize_user_text(str(e))}")
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+
+    @client.on(events.NewMessage(pattern=r"^/factcheck(?:\s+([\s\S]+))?$", outgoing=True))
+    async def factcheck_command(event):
+        claim = (event.pattern_match.group(1) or "").strip()
+        if not claim and event.reply_to:
+            reply_msg = await event.get_reply_message()
+            claim = (reply_msg.message or reply_msg.raw_text or "").strip() if reply_msg else ""
+
+        if not claim:
+            await event.reply("[error] Usage: /factcheck <claim> (or reply to a text message)")
+            return
+
+        claim = claim[:1200]
+        status = await event.reply("[working] Fact-checking with web evidence...")
+
+        try:
+            search_text = await quick_search(claim, num_results=FACTCHECK_SEARCH_RESULTS)
+            search_text = normalize_user_text(search_text)
+            urls = _extract_urls(search_text)
+            if not urls:
+                await status.edit("[error] No sources found for this claim")
+                return
+
+            evidence_blocks = []
+            source_urls = urls[:FACTCHECK_FETCH_SOURCES]
+            for idx, url in enumerate(source_urls, start=1):
+                page_text = await fetch_webpage(url, max_chars=FACTCHECK_FETCH_MAX_CHARS)
+                page_text = normalize_user_text(page_text)
+                lowered = page_text.lower()
+                if lowered.startswith("http ") or lowered.startswith("fetch error"):
+                    continue
+                evidence_blocks.append(f"Source {idx}: {url}\n{_shorten(page_text, 1800)}")
+
+            if runtime.openai_client and runtime.current_model and evidence_blocks:
+                prompt = (
+                    "You are a strict fact-check assistant. Use ONLY provided evidence.\n"
+                    "Return valid JSON with keys: verdict, confidence, reason, limitations.\n"
+                    "verdict must be one of: supported, refuted, mixed, insufficient.\n"
+                    "confidence must be one of: low, medium, high."
+                )
+                user_payload = (
+                    f"Claim:\n{claim}\n\nEvidence:\n"
+                    + "\n\n".join(evidence_blocks)
+                )
+                response = runtime.openai_client.chat.completions.create(
+                    model=runtime.current_model,
+                    messages=[
+                        {"role": "system", "content": prompt},
+                        {"role": "user", "content": user_payload},
+                    ],
+                    temperature=0.0,
+                )
+                raw_analysis = (response.choices[0].message.content or "").strip()
+                parsed = {}
+                try:
+                    parsed = json.loads(raw_analysis)
+                except Exception:
+                    parsed = {}
+
+                verdict = str(parsed.get("verdict", "insufficient")).strip().lower()
+                confidence = str(parsed.get("confidence", "low")).strip().lower()
+                reason = _shorten(str(parsed.get("reason", raw_analysis or "No analysis.")), 1400)
+                limitations = _shorten(str(parsed.get("limitations", "None stated.")), 600)
+            else:
+                verdict = "insufficient"
+                confidence = "low"
+                reason = "Collected web sources, but no model analysis is configured."
+                limitations = "Set an active model with /groq, /mistral, or /openrouter."
+
+            lines = [
+                "Fact Check",
+                f"Claim: {normalize_user_text(_shorten(claim, 500))}",
+                f"Verdict: {verdict}",
+                f"Confidence: {confidence}",
+                f"Reason: {normalize_user_text(reason)}",
+                f"Limits: {normalize_user_text(limitations)}",
+                "Sources:",
+            ]
+            for idx, url in enumerate(source_urls, start=1):
+                lines.append(f"{idx}. {url}")
+
+            result = "\n".join(lines)
+            if len(result) > 4000:
+                result = result[:3997] + "..."
+            await status.edit(result)
+        except Exception as e:
+            await status.edit(f"[error] Fact-check failed: {normalize_user_text(str(e))}")

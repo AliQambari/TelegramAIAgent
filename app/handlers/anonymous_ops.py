@@ -1,10 +1,16 @@
 """Anonymous relay command handlers (/anon, /unreadchats, /fetch, /send, /reply)."""
 
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Optional, Set, Tuple, Union
 
 from telethon import events
 
 from app.runtime import AppRuntime
+from infrastructure.persistence.anon_relay_store import (
+    add_relay,
+    clear_control_relays,
+    list_relays,
+    remove_relay,
+)
 from infrastructure.text.encoding import normalize_user_text
 
 
@@ -13,7 +19,7 @@ MAX_FETCH_LIMIT = 100
 MAX_UNREAD_CHAT_LIMIT = 100
 
 
-_CONTROL_TO_TARGET: Dict[int, int] = {}
+_CONTROL_TO_TARGETS: Dict[int, Set[int]] = {}
 _TARGET_TO_CONTROL: Dict[int, int] = {}
 
 
@@ -34,6 +40,50 @@ def _clamp_limit(raw: Optional[str], default_value: int, max_value: int) -> int:
     except ValueError:
         return default_value
     return max(1, min(max_value, parsed))
+
+
+def _add_mapping_memory(control_chat_id: int, target_chat_id: int) -> bool:
+    targets = _CONTROL_TO_TARGETS.setdefault(control_chat_id, set())
+    if target_chat_id in targets:
+        return False
+    targets.add(target_chat_id)
+    _TARGET_TO_CONTROL[target_chat_id] = control_chat_id
+    return True
+
+
+def _remove_mapping_memory(control_chat_id: int, target_chat_id: int) -> bool:
+    targets = _CONTROL_TO_TARGETS.get(control_chat_id)
+    if not targets or target_chat_id not in targets:
+        return False
+    targets.remove(target_chat_id)
+    if not targets:
+        _CONTROL_TO_TARGETS.pop(control_chat_id, None)
+    _TARGET_TO_CONTROL.pop(target_chat_id, None)
+    return True
+
+
+def _clear_control_memory(control_chat_id: int) -> int:
+    targets = _CONTROL_TO_TARGETS.pop(control_chat_id, set())
+    for target_chat_id in targets:
+        _TARGET_TO_CONTROL.pop(target_chat_id, None)
+    return len(targets)
+
+
+def _load_persisted_mappings() -> None:
+    _CONTROL_TO_TARGETS.clear()
+    _TARGET_TO_CONTROL.clear()
+    for control_chat_id, target_chat_id in list_relays():
+        _add_mapping_memory(int(control_chat_id), int(target_chat_id))
+
+
+def _usage_text() -> str:
+    return (
+        "Anonymous relay commands:\n"
+        "`/anon add <chat_id>`\n"
+        "`/anon remove <chat_id>`\n"
+        "`/anon list`\n"
+        "`/anon clear`"
+    )
 
 
 def _entity_name(entity: Any) -> str:
@@ -87,8 +137,8 @@ async def _format_message_line(message, chat_id: int) -> str:
     )
 
 
-def _is_voice_or_audio_message(message) -> bool:
-    return bool(getattr(message, "voice", None) or getattr(message, "audio", None))
+def _is_media_message(message) -> bool:
+    return bool(getattr(message, "media", None))
 
 
 async def _collect_unread_messages(client, target_chat_id: int, limit: int):
@@ -121,12 +171,13 @@ async def _collect_unread_messages(client, target_chat_id: int, limit: int):
 def register_anonymous_handlers(runtime: AppRuntime) -> None:
     """Register deterministic anonymous relay command family."""
     client = runtime.client
+    _load_persisted_mappings()
 
-    @client.on(events.NewMessage(pattern=r"^/(?:anon|anonymous)\s+on\s+(.+)$", outgoing=True))
-    async def anon_on_command(event):
+    @client.on(events.NewMessage(pattern=r"^/(?:anon|anonymous)\s+add\s+(.+)$", outgoing=True))
+    async def anon_add_command(event):
         target_ref = (event.pattern_match.group(1) or "").strip()
         if not target_ref:
-            await event.reply("[error] Usage: /anon on <chat_id>")
+            await event.reply("[error] Usage: /anon add <chat_id>")
             return
 
         try:
@@ -144,39 +195,114 @@ def register_anonymous_handlers(runtime: AppRuntime) -> None:
                 )
                 return
 
-            previous_target = _CONTROL_TO_TARGET.get(control_chat_id)
-            if previous_target and previous_target != target_chat_id:
-                _TARGET_TO_CONTROL.pop(previous_target, None)
+            added, existing_db_control = add_relay(control_chat_id, target_chat_id)
+            if not added:
+                if existing_db_control == control_chat_id:
+                    _add_mapping_memory(control_chat_id, target_chat_id)
+                    await event.reply(
+                        "[ok] Relay already active for this target.\n"
+                        f"control_chat_id={control_chat_id}\n"
+                        f"target_chat_id={target_chat_id}"
+                    )
+                    return
+                await event.reply(
+                    f"[error] Target chat is already bound to control chat {existing_db_control}."
+                )
+                return
 
-            _CONTROL_TO_TARGET[control_chat_id] = target_chat_id
-            _TARGET_TO_CONTROL[target_chat_id] = control_chat_id
-
+            _add_mapping_memory(control_chat_id, target_chat_id)
+            total = len(_CONTROL_TO_TARGETS.get(control_chat_id, set()))
             await event.reply(
-                "[ok] Anonymous relay ON\n"
+                "[ok] Anonymous relay target added\n"
                 f"control_chat_id={control_chat_id}\n"
                 f"target_chat_id={target_chat_id}\n"
-                f"target={_entity_name(entity)}"
+                f"target={_entity_name(entity)}\n"
+                f"active_targets={total}"
             )
         except Exception as e:
-            await event.reply(f"[error] Could not enable relay: {normalize_user_text(str(e))}")
+            await event.reply(f"[error] Could not add relay target: {normalize_user_text(str(e))}")
 
-    @client.on(events.NewMessage(pattern=r"^/(?:anon|anonymous)\s+off$", outgoing=True))
-    async def anon_off_command(event):
-        control_chat_id = int(event.chat_id)
-        target_chat_id = _CONTROL_TO_TARGET.pop(control_chat_id, None)
-        if target_chat_id is None:
-            await event.reply("Anonymous relay is already OFF.")
+    @client.on(events.NewMessage(pattern=r"^/(?:anon|anonymous)\s+remove\s+(.+)$", outgoing=True))
+    async def anon_remove_command(event):
+        target_ref = (event.pattern_match.group(1) or "").strip()
+        if not target_ref:
+            await event.reply("[error] Usage: /anon remove <chat_id>")
             return
-        _TARGET_TO_CONTROL.pop(target_chat_id, None)
+
+        try:
+            _, target_chat_id = await _resolve_target(client, target_ref)
+            control_chat_id = int(event.chat_id)
+            if _TARGET_TO_CONTROL.get(target_chat_id) != control_chat_id:
+                await event.reply(
+                    f"[error] Target `{target_chat_id}` is not active for this control chat."
+                )
+                return
+
+            removed_db = remove_relay(control_chat_id, target_chat_id)
+            removed_mem = _remove_mapping_memory(control_chat_id, target_chat_id)
+            if not (removed_db or removed_mem):
+                await event.reply(
+                    f"[error] Target `{target_chat_id}` is not active for this control chat."
+                )
+                return
+
+            remaining = len(_CONTROL_TO_TARGETS.get(control_chat_id, set()))
+            await event.reply(
+                "[ok] Anonymous relay target removed\n"
+                f"control_chat_id={control_chat_id}\n"
+                f"target_chat_id={target_chat_id}\n"
+                f"active_targets={remaining}"
+            )
+        except Exception as e:
+            await event.reply(f"[error] Could not remove relay target: {normalize_user_text(str(e))}")
+
+    @client.on(events.NewMessage(pattern=r"^/(?:anon|anonymous)\s+list$", outgoing=True))
+    async def anon_list_command(event):
+        control_chat_id = int(event.chat_id)
+        targets = sorted(_CONTROL_TO_TARGETS.get(control_chat_id, set()))
+        if not targets:
+            await event.reply("Anonymous relay list is empty for this chat.")
+            return
+
+        lines = [
+            "Anonymous relay targets:",
+            f"control_chat_id=`{control_chat_id}`",
+        ]
+        for target_chat_id in targets:
+            label = "unknown"
+            try:
+                entity = await client.get_entity(target_chat_id)
+                label = _entity_name(entity)
+            except Exception:
+                pass
+            lines.append(f"- target_chat_id=`{target_chat_id}` name={label}")
+            lines.append(f"  `/fetch {target_chat_id}`  |  `/anon remove {target_chat_id}`")
+        await event.reply("\n".join(lines))
+
+    @client.on(events.NewMessage(pattern=r"^/(?:anon|anonymous)\s+clear$", outgoing=True))
+    async def anon_clear_command(event):
+        control_chat_id = int(event.chat_id)
+        removed_db_count = clear_control_relays(control_chat_id)
+        removed_mem_count = _clear_control_memory(control_chat_id)
+        removed_total = max(removed_mem_count, removed_db_count)
+        if removed_total <= 0:
+            await event.reply("Anonymous relay list was already empty.")
+            return
         await event.reply(
-            "[ok] Anonymous relay OFF\n"
+            "[ok] Anonymous relay cleared\n"
             f"control_chat_id={control_chat_id}\n"
-            f"target_chat_id={target_chat_id}"
+            f"removed_targets={removed_total}"
         )
+
+    @client.on(events.NewMessage(pattern=r"^/(?:anon|anonymous)$", outgoing=True))
+    async def anon_usage_command(event):
+        await event.reply(_usage_text())
 
     @client.on(events.NewMessage(pattern=r"^/unreadchats(?:\s+(\d+))?$", outgoing=True))
     async def unread_chats_command(event):
-        limit = _clamp_limit(event.pattern_match.group(1), default_value=20, max_value=MAX_UNREAD_CHAT_LIMIT)
+        limit = _clamp_limit(
+            event.pattern_match.group(1), default_value=20, max_value=MAX_UNREAD_CHAT_LIMIT
+        )
         scan_limit = min(max(limit * 10, 120), 600)
 
         rows = []
@@ -202,13 +328,15 @@ def register_anonymous_handlers(runtime: AppRuntime) -> None:
         lines = ["Unread chats:"]
         for chat_id, unread, name in rows:
             lines.append(f"- chat_id=`{chat_id}` unread={unread} name={name}")
-            lines.append(f"  `/anon on {chat_id}`  |  `/fetch {chat_id}`")
+            lines.append(f"  `/anon add {chat_id}`  |  `/fetch {chat_id}`")
         await event.reply("\n".join(lines))
 
     @client.on(events.NewMessage(pattern=r"^/fetch\s+(\S+)(?:\s+(\d+))?$", outgoing=True))
     async def fetch_unread_command(event):
         chat_ref = (event.pattern_match.group(1) or "").strip()
-        limit = _clamp_limit(event.pattern_match.group(2), default_value=DEFAULT_FETCH_LIMIT, max_value=MAX_FETCH_LIMIT)
+        limit = _clamp_limit(
+            event.pattern_match.group(2), default_value=DEFAULT_FETCH_LIMIT, max_value=MAX_FETCH_LIMIT
+        )
         if not chat_ref:
             await event.reply("[error] Usage: /fetch <chat_id> [limit]")
             return
@@ -225,9 +353,11 @@ def register_anonymous_handlers(runtime: AppRuntime) -> None:
                 await event.reply(f"No unread messages in chat {target_chat_id}.")
                 return
 
-            await event.reply(f"Unread messages from chat `{target_chat_id}` ({_entity_name(entity)}):")
+            await event.reply(
+                f"Unread messages from chat `{target_chat_id}` ({_entity_name(entity)}):"
+            )
             for msg in unread_messages:
-                if _is_voice_or_audio_message(msg):
+                if _is_media_message(msg):
                     try:
                         await client.forward_messages(event.chat_id, msg)
                     except Exception:
@@ -287,7 +417,7 @@ def register_anonymous_handlers(runtime: AppRuntime) -> None:
         if getattr(event.message, "out", False):
             return
         try:
-            if _is_voice_or_audio_message(event.message):
+            if _is_media_message(event.message):
                 try:
                     await client.forward_messages(control_chat_id, event.message)
                 except Exception:

@@ -12,8 +12,10 @@ def test_cheatsheet_commands_contains_all_top_level_commands():
         "/fwd <request>",
         "/ud <request>",
         "/unreadchats [limit]",
-        "/anon on <chat_id>",
-        "/anon off",
+        "/anon add <chat_id>",
+        "/anon remove <chat_id>",
+        "/anon list",
+        "/anon clear",
         "/fetch <chat_id> [limit]",
         "/send <chat_id> <text>",
         "/reply <chat_id> <msg_id> <text>",
@@ -24,6 +26,9 @@ def test_cheatsheet_commands_contains_all_top_level_commands():
         "/tts [flags] [text]",
         "/vision [prompt]",
         "/describe [prompt]",
+        "/qrscan",
+        "/qrencode <text>",
+        "/factcheck <claim>",
         "/health",
         "/ctx",
         "/clearctx",
@@ -50,6 +55,12 @@ def test_cheatsheet_aliases_for_command_topics():
     anon_text = build_cheatsheet_text("anonymous")
     assert "Cheatsheet: Anonymous Relay Commands" in anon_text
 
+    qr_text = build_cheatsheet_text("qrcode")
+    assert "Cheatsheet: QR Commands" in qr_text
+
+    fact_text = build_cheatsheet_text("verify")
+    assert "Cheatsheet: Fact Check Command" in fact_text
+
 
 def test_cheatsheet_unknown_topic():
     text = build_cheatsheet_text("not-a-topic")
@@ -61,8 +72,11 @@ def test_help_text_contains_core_shortcuts():
     assert "/ai <request>" in text
     assert "/fwd <request>" in text
     assert "/ud <request>" in text
-    assert "/anon on <chat_id>" in text
+    assert "/anon add <chat_id>" in text
     assert "/fetch <chat_id> [limit]" in text
+    assert "/qrscan" in text
+    assert "/qrencode <text>" in text
+    assert "/factcheck <claim>" in text
     assert "/cheatsheet [topic]" in text
 
 
